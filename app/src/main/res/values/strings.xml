@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Idle Lune</string>
+    <string name="channel_name">Farm ativo</string>
+    <string name="channel_desc">Mantém as telas dos jogos conectadas em segundo plano</string>
+    <string name="notif_title">Idle Lune ativo</string>
+    <string name="notif_text">%1$d telas conectadas</string>
+    <string name="notif_text_one">1 tela conectada</string>
+
+    <string name="drawer_title">Idle Lune</string>
+    <string name="drawer_subtitle">%1$d de %2$d telas</string>
+    <string name="drawer_counter_sub">de %1$d telas</string>
+    <string name="pane_label">Tela %1$d</string>
+    <string name="active_label">Tela %1$d (ativa)</string>
+    <string name="summary_count">%1$d %2$s</string>
+    <string name="summary_custom">URL personalizada</string>
+    <string name="summary_custom_plural">URLs personalizadas</string>
+
+    <string name="tab_screens">Telas</string>
+    <string name="tab_health">Saúde</string>
+    <string name="section_screens">TELAS</string>
+    <string name="section_pane_count">NÚMERO DE TELAS</string>
+    <string name="section_game">JOGO DESTA TELA</string>
+    <string name="section_actions">AÇÕES</string>
+
+    <string name="btn_pokeidle_io">PokeIdle I.O</string>
+    <string name="btn_valor_idle">Valor Idle</string>
+    <string name="btn_custom_url">URL personalizada</string>
+    <string name="btn_custom_short">Personalizada</string>
+    <string name="custom_in_use">%1$s (em uso)</string>
+
+    <string name="panes_stepper">%1$d telas (máx. %2$d)</string>
+    <string name="desc_dec_panes">Diminuir número de telas</string>
+    <string name="desc_inc_panes">Aumentar número de telas</string>
+
+    <string name="btn_same_all">Mesmo jogo em todas</string>
+    <string name="same_all_confirm_title">Aplicar em todas as telas?</string>
+    <string name="same_all_confirm_msg">Todas as %1$d telas vão carregar o jogo desta tela e serão recarregadas. As sessões continuam salvas em cada perfil.</string>
+    <string name="same_all_applied">Jogo aplicado a todas as telas</string>
+    <string name="btn_reload">Recarregar tela</string>
+    <string name="btn_reload_all">Recarregar todas</string>
+    <string name="badge_active">ATIVA</string>
+    <string name="multi_profile_warn">WebView sem suporte a perfis múltiplos: as telas compartilham o mesmo login.</string>
+
+    <string name="handle_hint">Toque em uma tela para abrir · brilho 0 ao fechar</string>
+    <string name="handle_desc">Abrir ou fechar o menu</string>
+    <string name="btn_close">FECHAR</string>
+    <string name="version_footer">Idle Lune v%1$s</string>
+
+    <string name="custom_url_title">URL personalizada</string>
+    <string name="custom_url_hint">https://exemplo.com/</string>
+    <string name="custom_url_invalid">URL inválida. Use um endereço HTTPS, por exemplo https://exemplo.com/</string>
+
+    <string name="health_section">SAÚDE DO CELULAR</string>
+    <string name="health_temp_label">TEMPERATURA</string>
+    <string name="health_battery_label">BATERIA</string>
+    <string name="health_fps_label">FPS (TELA ATIVA)</string>
+    <string name="health_time_label">TEMPO ONLINE</string>
+    <string name="health_fps_sub">fps · teto 30</string>
+    <string name="health_fps_no_pane">sem tela ativa</string>
+    <string name="health_note">Temperatura da bateria e estado térmico do sistema. FPS medido na tela ativa (teto de 30 fps).</string>
+    <string name="health_thermal_sub">bateria · térmico %1$s</string>
+    <string name="health_device_on">celular ligado há %1$s</string>
+    <string name="value_unknown">—</string>
+
+    <string name="thermal_normal">normal</string>
+    <string name="thermal_light">leve</string>
+    <string name="thermal_moderate">moderado</string>
+    <string name="thermal_severe">severo</string>
+    <string name="thermal_critical">crítico</string>
+    <string name="thermal_emergency">emergência</string>
+    <string name="thermal_shutdown">desligando</string>
+    <string name="thermal_na">n/d</string>
+
+    <string name="battery_charging">Carregando</string>
+    <string name="battery_full">Cheia</string>
+    <string name="battery_discharging">Descarregando</string>
+    <string name="battery_not_charging_plugged">Não carrega</string>
+    <string name="battery_in_use">Em uso</string>
+    <string name="battery_status_plugged">%1$s · %2$s</string>
+    <string name="source_ac">tomada</string>
+    <string name="source_usb">USB</string>
+    <string name="source_wireless">sem fio</string>
+    <string name="source_other">cabo</string>
+</resources>

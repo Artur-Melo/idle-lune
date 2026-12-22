@@ -1,0 +1,51 @@
+# Changelog
+
+Todas as mudanças relevantes deste projeto são registradas aqui.
+O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
+[Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [1.3.0] — 2026-12-22
+
+Primeira versão pública do repositório (evolução da versão privada 1.2.0).
+
+### Identidade
+- Nome de exibição **Idle Lune** (label, drawer, notificação).
+- Namespace Java `app.idlelune`; `applicationId` público `app.idlelune`, configurável no build
+  local via `-PappId=...` ou `keystore.properties` (`appId=...`).
+- Preferências migradas uma única vez do nome anterior (`pokeafk_prefs` → `idlelune_prefs`);
+  os nomes de perfil da WebView (`pane0`..`pane7`) foram mantidos para preservar logins.
+- Resquícios da marca anterior e de terceiros removidos do código, scripts e assets.
+
+### Segurança
+- WebView endurecida: `MIXED_CONTENT_NEVER_ALLOW`, sem acesso a arquivos/content URLs, sem
+  abertura automática de janelas, Safe Browsing ativado.
+- `standby.js` injetado apenas nas origens do catálogo e no site configurado na tela (nunca
+  em `*`).
+- URL personalizada validada e convertida para HTTPS; URL inválida mostra aviso em vez de
+  cair silenciosamente em outro site.
+- Navegação mantém no app os hosts do catálogo e o site configurado (e subdomínios); `http`
+  é promovido para `https`.
+- Recuperação automática da tela quando o processo de renderização da WebView é encerrado.
+- Permissão `ACCESS_NETWORK_STATE` removida (não era usada).
+- Backup/transferência de dados explicitamente desabilitados (`allowBackup=false` +
+  `dataExtractionRules`).
+
+### Interface
+- Todos os textos da interface movidos para `strings.xml`, com tradução em inglês.
+- Confirmação antes de "Mesmo jogo em todas" e feedback ao aplicar.
+- Versão do app exibida no rodapé do menu.
+
+### Build e qualidade
+- Gradle wrapper 8.14.9 incluído.
+- `lint` com `abortOnError` e `checkReleaseBuilds` ativados; R8 (`minifyEnabled`) e
+  `shrinkResources` ativados no release.
+- Release sem keystore gera APK sem assinatura (não cai mais para a chave de debug).
+- Licenças `META-INF/LICENSE*`/`NOTICE*` preservadas no empacotamento.
+- Testes unitários JVM para normalização/validação de URL, hosts e regras de origem.
+- CI no GitHub Actions (testes, lint, debug e release) e Dependabot.
+
+## Versões anteriores (privadas)
+
+- **1.2.0** — renomeação de exibição para Idle Lune.
+- **1.1.0** — aba Saúde, perfis isolados, catálogo com Valor Idle e URL personalizada.
+- **1.0.0** — núcleo AFK: até 4 telas, modo 24/7, serviço de primeiro plano.

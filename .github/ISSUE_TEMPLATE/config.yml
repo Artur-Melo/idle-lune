@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar vulnerabilidade (privado)
+    url: https://github.com/Artur-Melo/idle-lune/security/advisories/new
+    about: Use o canal privado do GitHub para falhas de segurança.

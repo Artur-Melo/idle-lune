@@ -1,0 +1,4 @@
+// Idle Lune — gerenciador de telas de jogos idle em WebViews isoladas (Android).
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}

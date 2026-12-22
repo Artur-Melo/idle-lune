@@ -1,0 +1,122 @@
+# Idle Lune
+
+Gerenciador de telas para jogos idle no Android: mantém várias contas abertas ao mesmo tempo
+em WebViews isoladas, com apenas a tela ativa sendo desenhada e as demais continuando o loop
+em segundo plano. Pensado para rodar 24/7 em um aparelho dedicado.
+
+> Projeto **não oficial**. Sem relação com PokeIdle I.O, Valor Idle, Idle Verse, Lune Clicker
+> ou qualquer outro jogo/marca citada. Veja [Avisos](#avisos-e-limitações).
+
+## Recursos
+
+- **Até 8 telas** simultâneas, cada uma com perfil isolado de WebView (cookies, localStorage e
+  IndexedDB separados) quando o WebView do aparelho suporta múltiplos perfis.
+- **Catálogo fixo**: PokeIdle I.O, Valor Idle e URL personalizada (somente HTTPS).
+- **Modo 24/7 embutido**: tela sempre ligada (`FLAG_KEEP_SCREEN_ON`) e brilho 0 apenas na
+  janela do app (não altera o brilho do sistema). Ao abrir o menu lateral o brilho sobe para
+  0,8 e volta a 0 ao fechar.
+- **Economia de recursos**: na tela ativa o `requestAnimationFrame` é limitado a 30 fps; nas
+  telas em espera o loop é tocado por timer a 2 Hz, com áudio suspenso.
+- **Serviço de primeiro plano** com wake lock parcial e notificação persistente.
+- **Aba Saúde**: temperatura da bateria, estado térmico, nível/carga, FPS da tela ativa e
+  tempo online.
+- **Sem telemetria, sem anúncios, sem backend.**
+- Textos em português (padrão) e inglês.
+
+## Requisitos
+
+- Android 8.0+ (API 28), com Android System WebView atualizado.
+- Para compilar: JDK 17 e Android SDK (compileSdk 36). O Gradle vem pelo wrapper.
+
+## Compilar e testar
+
+```bash
+./gradlew testDebugUnitTest lint assembleDebug
+```
+
+O APK de debug sai em `app/build/outputs/apk/debug/app-debug.apk` e pode ser instalado com:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Build de release e assinatura
+
+O build de release gera um APK **sem assinatura** por padrão. Para assinar, copie
+`keystore.properties.example` para `keystore.properties` (ignorado pelo git) e crie sua
+própria chave:
+
+```bash
+keytool -genkeypair -v -keystore keys/release.keystore -alias release \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Nunca versione `keystore.properties`, a keystore ou o APK assinado.
+
+O `applicationId` público é `app.idlelune`. Para gerar um build local que atualize por cima
+de uma instalação existente (mantendo os logins salvos), sobrescreva o id sem alterar o
+código:
+
+```bash
+./gradlew assembleRelease -PappId=seu.id.existente
+```
+
+## Como usar
+
+- A **alça flutuante** na borda direita abre e fecha o menu. Ela pode ser arrastada na
+  vertical.
+- No menu, a aba **Telas** permite escolher a tela ativa, mudar a quantidade de telas
+  (1 a 8), trocar o jogo desta tela, aplicar o mesmo jogo em todas (com confirmação) e
+  recarregar uma ou todas.
+- No modo 24/7 a tela fica com brilho 0; abra o menu para ver e operar o app.
+- A aba **Saúde** mostra bateria, temperatura, estado térmico, FPS e tempo online.
+
+## Avisos e limitações
+
+- **Uso não oficial e risco de banimento.** O app injeta um script (veja
+  `app/src/main/assets/standby.js`) que mantém as telas "visíveis" e com foco para que os
+  jogos não pausem. Isso pode contrariar os termos de uso dos jogos e resultar em suspensão
+  ou banimento de contas. Use por sua conta e risco e prefira contas que você pode perder.
+- **Uso 24/7 com carregador** aquece o aparelho e desgasta a bateria. Monitore a aba Saúde,
+  use proteção de bateria/limite de carga quando disponível e não deixe o aparelho
+  abafado.
+- **Reinício do aparelho**: o Android pode bloquear a abertura automática do app após o
+  boot (especialmente com criptografia baseada em arquivo). Se isso acontecer, abra o app
+  manualmente; telas, URLs e perfis continuam salvos.
+- **URL personalizada**: apenas endereços HTTPS. Links para outros domínios e fluxos de
+  login de terceiros (ex.: OAuth) abrem no navegador externo, não compartilhando a sessão
+  da WebView.
+- O texto da interface usa densidade independente (dp) para manter o layout do tema
+  consistente mesmo com fonte ampliada no sistema; isso é uma escolha visual e não acompanha
+  a escala de fonte de acessibilidade.
+
+## Privacidade
+
+O app não coleta, envia nem vende dados. Não há anúncios, analytics, contas ou servidor
+próprio. Veja [docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Documentação
+
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Privacidade](docs/PRIVACY.md)
+- [Como contribuir](CONTRIBUTING.md)
+- [Segurança](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Avisos de terceiros](THIRD_PARTY_NOTICES.md)
+
+## Licença
+
+MIT — veja [LICENSE](LICENSE).
+
+---
+
+## English (summary)
+
+Idle Lune is an unofficial Android utility that keeps multiple idle-game accounts open in
+isolated WebViews, drawing only the active screen while background screens keep their loop
+alive at 2 Hz. Features: fixed catalog (PokeIdle I.O, Valor Idle, custom HTTPS URL), built-in
+24/7 mode (screen on + window brightness 0), foreground service with partial wake lock, and
+a health tab (battery/temperature/FPS/uptime). No telemetry, ads or backend. Requires
+Android 8.0+ and JDK 17 to build (`./gradlew testDebugUnitTest lint assembleDebug`).
+Not affiliated with any game or brand; automation may violate third-party terms of service
+and lead to account bans — use at your own risk. Licensed under MIT.

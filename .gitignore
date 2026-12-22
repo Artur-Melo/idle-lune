@@ -1,0 +1,38 @@
+# Build e caches
+.gradle/
+build/
+app/build/
+dist/
+*.apk
+*.aab
+*.apks
+*.xapk
+
+# Configuracao local da maquina
+local.properties
+
+# Assinatura e segredos (NUNCA versionar)
+keystore.properties
+keys/
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Capturas locais
+captures/
+screenshots/
+*.log
+
+# IDE / SO
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.swp
