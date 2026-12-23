@@ -12,6 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
@@ -77,6 +79,18 @@ public class MainActivity extends Activity {
     private int shownIndex = -1;
     /** true entre onStart e onStop (activity visivel). */
     private boolean appVisible = false;
+    private static final long BG_PUMP_MS = 400L;
+    private final Handler bgPumpHandler = new Handler(Looper.getMainLooper());
+    private final Runnable bgPumpRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (appVisible) return;
+            for (WebView wv : webViews) {
+                evaluate(wv, "window.__ilPump && window.__ilPump()");
+            }
+            bgPumpHandler.postDelayed(this, BG_PUMP_MS);
+        }
+    };
 
     private FrameLayout webContainer;
     private LinearLayout drawer;
@@ -963,6 +977,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         appVisible = true;
+        bgPumpHandler.removeCallbacks(bgPumpRunnable);
         if (shownIndex >= 0 && shownIndex < webViews.size()) {
             evaluate(webViews.get(shownIndex), "window.__ilStandby && window.__ilStandby(false)");
         }
@@ -981,15 +996,18 @@ public class MainActivity extends Activity {
     protected void onStop() {
         appVisible = false;
         setDrawerOpen(false);
-        // App foi para segundo plano / tela apagou: mantem o loop pela espera (timer 2 Hz).
+        // App foi para segundo plano / tela apagou: mantem o loop pela espera (timer 2 Hz + pump nativo).
         if (shownIndex >= 0 && shownIndex < webViews.size()) {
             evaluate(webViews.get(shownIndex), "window.__ilStandby && window.__ilStandby(true)");
         }
+        bgPumpHandler.removeCallbacks(bgPumpRunnable);
+        bgPumpHandler.postDelayed(bgPumpRunnable, BG_PUMP_MS);
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
+        bgPumpHandler.removeCallbacks(bgPumpRunnable);
         if (healthView != null) {
             healthView.stop();
             healthView = null;

@@ -193,7 +193,9 @@
   };
 
   // Em espera o Android nao entrega quadros: o timer toca os pendentes 2x por segundo.
-  setInterval(function () {
+  // Quando a Activity vai para segundo plano, o Chromium tambem congela timers JS apos ~60s;
+  // expomos __ilPump para o Handler nativo do Android continuar tocando o loop.
+  function pumpStandby() {
     if (!standby || pendingFrames.size === 0) return;
     var now = performance.now();
     if (now - lastNativeFrameAt < QUIET_MS) return;
@@ -204,7 +206,9 @@
       nativeCancel(entry.nativeId);
       entry.run(now);
     });
-  }, TICK_MS);
+  }
+  window.__ilPump = pumpStandby;
+  setInterval(pumpStandby, TICK_MS);
 
   // Medidor de FPS entregue a pagina (usado pela aba Saude do Idle Lune).
   window.__ilTakeFps = function () {
