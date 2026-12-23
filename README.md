@@ -25,8 +25,22 @@ em segundo plano. Pensado para rodar 24/7 em um aparelho dedicado.
 
 ## Requisitos
 
-- Android 8.0+ (API 28), com Android System WebView atualizado.
-- Para compilar: JDK 17 e Android SDK (compileSdk 36). O Gradle vem pelo wrapper.
+- Android 9.0+ (API 28), com Android System WebView atualizado.
+- Para compilar do código-fonte: JDK 17 e Android SDK (compileSdk 36). O Gradle vem pelo wrapper.
+
+## Instalação (APK pronto)
+
+1. Baixe o arquivo `idle-lune-v*.apk` mais recente na página de
+   [Releases](https://github.com/Artur-Melo/idle-lune/releases).
+2. Abra o arquivo no celular e confirme a instalação quando o Android solicitar permissão para
+   apps de fontes desconhecidas.
+3. Opcionalmente, confira a integridade pelo arquivo `.sha256` anexo na release e pelo
+   certificado oficial (`app.idlelune`, SHA-256
+   `E0:C6:D8:1E:00:CB:B3:5B:AF:3F:A6:5D:2B:01:76:2E:C0:CE:DB:A5:91:F5:4A:C0:47:B3:F9:6E:C9:2B:5F:AB`).
+
+> O APK publicado usa o pacote `app.idlelune` (instalação limpa). Se você já usa uma versão
+> privada anterior com outro `applicationId`, compilar localmente com `-PappId=...` e a sua
+> chave anterior preserva os logins existentes.
 
 ## Compilar e testar
 
@@ -116,7 +130,8 @@ Idle Lune is an unofficial Android utility that keeps multiple idle-game account
 isolated WebViews, drawing only the active screen while background screens keep their loop
 alive at 2 Hz. Features: fixed catalog (PokeIdle I.O, Valor Idle, custom HTTPS URL), built-in
 24/7 mode (screen on + window brightness 0), foreground service with partial wake lock, and
-a health tab (battery/temperature/FPS/uptime). No telemetry, ads or backend. Requires
-Android 8.0+ and JDK 17 to build (`./gradlew testDebugUnitTest lint assembleDebug`).
+a health tab (battery/temperature/FPS/uptime). No telemetry, ads or backend. Pre-built signed
+APKs (`app.idlelune`) are available on [Releases](https://github.com/Artur-Melo/idle-lune/releases);
+building from source requires Android 9.0+ and JDK 17 (`./gradlew testDebugUnitTest lint assembleDebug`).
 Not affiliated with any game or brand; automation may violate third-party terms of service
 and lead to account bans — use at your own risk. Licensed under MIT.

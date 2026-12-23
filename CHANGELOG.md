@@ -43,6 +43,7 @@ Primeira versão pública do repositório (evolução da versão privada 1.2.0).
 - Licenças `META-INF/LICENSE*`/`NOTICE*` preservadas no empacotamento.
 - Testes unitários JVM para normalização/validação de URL, hosts e regras de origem.
 - CI no GitHub Actions (testes, lint, debug e release) e Dependabot.
+- Workflow de release por tag (`v*`) publica APK assinado (`app.idlelune`) e `.sha256` na aba Releases.
 
 ## Versões anteriores (privadas)
 

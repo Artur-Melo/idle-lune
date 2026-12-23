@@ -31,7 +31,8 @@ aparelho, além de riscos decorrentes do uso do app contra os termos de serviço
 
 ## Boas práticas para usuários
 
-- Baixe APKs apenas de fontes em que você confia; este repositório publica o código-fonte,
-  não um binário assinado oficialmente.
+- Baixe APKs apenas pela aba **Releases** oficial deste repositório (confira o arquivo `.sha256`
+  e o certificado de assinatura SHA-256
+  `E0:C6:D8:1E:00:CB:B3:5B:AF:3F:A6:5D:2B:01:76:2E:C0:CE:DB:A5:91:F5:4A:C0:47:B3:F9:6E:C9:2B:5F:AB`).
 - Nunca compartilhe sua keystore, `keystore.properties` ou capturas com dados de login.
 - Mantenha o Android System WebView atualizado.
