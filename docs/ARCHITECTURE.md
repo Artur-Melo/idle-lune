@@ -1,4 +1,4 @@
-# Arquitetura
+﻿# Arquitetura
 
 O Idle Lune é um app Android de arquivo único, em Java puro, com uma única dependência de
 runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
@@ -71,3 +71,4 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
 - `applicationId` padrão `app.idlelune`, sobrescrito por `-PappId=` ou `appId` no
   `keystore.properties` local.
 - Testes JVM em `app/src/test` cobrem `Games.java`.
+
