@@ -497,16 +497,20 @@ public class MainActivity extends Activity {
         texts.addView(sub);
         row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        // Switch em formato de pilha: trilho retangular com cantos de raio = metade da altura
+        // (Ui.oval virava elipse esticada) e polegar circular com folga nas bordas.
         FrameLayout track = new FrameLayout(this);
-        track.setBackground(Ui.oval(this, on ? Ui.GREEN : 0xFF3A4358,
-                1f, on ? 0xFF34D399 : 0xFF56617A));
+        track.setBackground(on
+                ? Ui.solid(this, Ui.GREEN, 12f, 1f, 0xFF2BBF86)
+                : Ui.solid(this, 0xFF2B3346, 12f, 1f, 0xFF5A6782));
         View knob = new View(this);
-        knob.setBackground(Ui.oval(this, on ? Color.WHITE : 0xFFB6C2DC, 0, 0));
+        knob.setBackground(Ui.oval(this, on ? Color.WHITE : 0xFFC4CEE4, 0, 0));
+        knob.setElevation(dp(1));
         FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(18), dp(18));
         klp.gravity = (on ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
         klp.setMargins(dp(3), 0, dp(3), 0);
         track.addView(knob, klp);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(42), dp(24));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(44), dp(24));
         tlp.leftMargin = dp(10);
         row.addView(track, tlp);
         return row;

@@ -4,6 +4,13 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.3.3] — 2026-12-24
+
+### Interface
+- Corrigido o visual do switch do **Modo AFK 24/7**: trilho em formato de pílula (retângulo
+  com cantos arredondados de raio = metade da altura) em vez de elipse esticada, e polegar
+  circular com folga nas bordas.
+
 ## [1.3.2] — 2026-12-24
 
 ### Modo AFK 24/7
