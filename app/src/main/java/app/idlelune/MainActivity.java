@@ -81,10 +81,12 @@ public class MainActivity extends Activity {
     private boolean appVisible = false;
     private static final long BG_PUMP_MS = 400L;
     private final Handler bgPumpHandler = new Handler(Looper.getMainLooper());
+    // Pump nativo: roda sempre (foreground e background). Na tela ativa __ilPump e no-op
+    // (standby=false); nas telas em espera ele entrega o loop mesmo se os timers nativos
+    // da pagina estiverem throttlados/congelados pelo Chromium.
     private final Runnable bgPumpRunnable = new Runnable() {
         @Override
         public void run() {
-            if (appVisible) return;
             for (WebView wv : webViews) {
                 evaluate(wv, "window.__ilPump && window.__ilPump()");
             }
@@ -978,6 +980,7 @@ public class MainActivity extends Activity {
         super.onStart();
         appVisible = true;
         bgPumpHandler.removeCallbacks(bgPumpRunnable);
+        bgPumpHandler.postDelayed(bgPumpRunnable, BG_PUMP_MS);
         if (shownIndex >= 0 && shownIndex < webViews.size()) {
             evaluate(webViews.get(shownIndex), "window.__ilStandby && window.__ilStandby(false)");
         }
