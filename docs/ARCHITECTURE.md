@@ -55,7 +55,14 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
 
 ## Ciclo de vida e 24/7
 
-- `FLAG_KEEP_SCREEN_ON` na janela do app; o brilho da janela não é sobrescrito (segue o brilho do aparelho).
+- Toggle global **Modo AFK 24/7** no drawer (preferência `afk_24_7`, padrão `true`): ligado,
+  aplica `FLAG_KEEP_SCREEN_ON` na janela; desligado, remove o flag e a tela segue o tempo de
+  bloqueio do aparelho. A escolha é persistida e reaplicada no `onCreate`.
+- Desligado, o app também limpa `setKeepScreenOn` das views (inclusive WebViews) quando a
+  página pede Screen Wake Lock (o PokeIdle pede): sem isso o `ViewRootImpl` re-adiciona
+  `FLAG_KEEP_SCREEN_ON` e a tela não dorme. A limpeza roda ao desligar e a cada 400 ms no
+  pump nativo.
+- O brilho da janela não é sobrescrito (segue o brilho do aparelho).
 - `onStart`/`onStop` acordam/colocam em espera a tela exibida.
 - `KeepAliveService` é iniciado em `onCreate`/`onResume` e mantém o processo vivo; é
   `START_STICKY` e usa notificação em canal de baixa importância.

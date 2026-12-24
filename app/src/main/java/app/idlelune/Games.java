@@ -24,6 +24,8 @@ public final class Games {
     public static final String KEY_ACTIVE = "active";
     public static final String KEY_URL_PREFIX = "url_";
     public static final String KEY_HANDLE_Y = "handle_y";
+    /** Modo AFK 24/7: mantem a tela acesa mesmo sem interacao (padrao: ligado). */
+    public static final String KEY_AFK_24_7 = "afk_24_7";
 
     public static final int DEFAULT_PANES = 4;
     public static final int MAX_PANES = 8;

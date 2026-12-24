@@ -4,6 +4,17 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.3.2] — 2026-12-24
+
+### Modo AFK 24/7
+- Novo botão toggle **Modo AFK 24/7** no menu lateral (visível nas abas Telas e Saúde): ligado,
+  mantém a tela acesa mesmo sem interação (`FLAG_KEEP_SCREEN_ON`); desligado, a tela segue o
+  tempo de bloqueio do aparelho.
+- A escolha fica salva nas preferências (`afk_24_7`, padrão ligado) e é reaplicada ao abrir o app.
+- Com o modo desligado, o app também limpa pedidos de `keepScreenOn` feitos pelas páginas
+  (ex.: Screen Wake Lock do PokeIdle), para a tela realmente apagar pelo tempo do aparelho.
+- Textos em português e inglês; README e ARCHITECTURE atualizados.
+
 ## [1.3.1] — 2026-12-23
 
 ### Modo 24/7

@@ -12,8 +12,10 @@ em segundo plano. Pensado para rodar 24/7 em um aparelho dedicado.
 - **Até 8 telas** simultâneas, cada uma com perfil isolado de WebView (cookies, localStorage e
   IndexedDB separados) quando o WebView do aparelho suporta múltiplos perfis.
 - **Catálogo fixo**: PokeIdle I.O, Valor Idle e URL personalizada (somente HTTPS).
-- **Modo 24/7 embutido**: tela sempre ligada (`FLAG_KEEP_SCREEN_ON`), com o brilho da janela
-  seguindo o brilho do aparelho (o app não sobrescreve o brilho nem altera o sistema).
+- **Modo AFK 24/7 (toggle no menu)**: mantém a tela sempre ligada (`FLAG_KEEP_SCREEN_ON`)
+  mesmo sem interação; pode ser ligado/desligado no menu e a escolha fica salva (padrão:
+  ligado). Desligado, a tela segue o tempo de bloqueio do aparelho. O brilho da janela segue
+  o brilho do aparelho (o app não sobrescreve o brilho nem altera o sistema).
 - **Economia de recursos**: na tela ativa o `requestAnimationFrame` é limitado a 30 fps; nas
   telas em espera o loop é tocado por timer a 2 Hz, com áudio suspenso.
 - **Serviço de primeiro plano** com wake lock parcial e notificação persistente.
@@ -81,8 +83,9 @@ código:
 - No menu, a aba **Telas** permite escolher a tela ativa, mudar a quantidade de telas
   (1 a 8), trocar o jogo desta tela, aplicar o mesmo jogo em todas (com confirmação) e
   recarregar uma ou todas.
-- No modo 24/7 a tela fica sempre ligada e segue o brilho do aparelho; para economizar
-  bateria, reduza o brilho do sistema.
+- Com o **Modo AFK 24/7** ligado (padrão), a tela fica sempre ligada e segue o brilho do
+  aparelho; para economizar bateria, reduza o brilho do sistema. Desligue o toggle no menu
+  para a tela voltar a apagar pelo tempo de bloqueio do aparelho.
 - A aba **Saúde** mostra bateria, temperatura, estado térmico, FPS e tempo online.
 
 ## Avisos e limitações
@@ -129,7 +132,7 @@ MIT — veja [LICENSE](LICENSE).
 Idle Lune is an unofficial Android utility that keeps multiple idle-game accounts open in
 isolated WebViews, drawing only the active screen while background screens keep their loop
 alive at 2 Hz. Features: fixed catalog (PokeIdle I.O, Valor Idle, custom HTTPS URL), built-in
-24/7 mode (screen kept on; window brightness follows the device), foreground service with partial wake lock, and
+24/7 mode (AFK toggle keeps the screen on; window brightness follows the device), foreground service with partial wake lock, and
 a health tab (battery/temperature/FPS/uptime). No telemetry, ads or backend. Pre-built signed
 APKs (`app.idlelune`) are available on [Releases](https://github.com/Artur-Melo/idle-lune/releases);
 building from source requires Android 9.0+ and JDK 17 (`./gradlew testDebugUnitTest lint assembleDebug`).

@@ -57,7 +57,8 @@ import java.util.Set;
 /**
  * Idle Lune - atividade unica. Pilha de WebViews (uma por tela, em perfil isolado quando
  * MULTI_PROFILE e suportado), com apenas a tela ativa desenhada, drawer programatico e
- * modo 24/7 embutido (tela ligada; o brilho da janela segue o do aparelho).
+ * modo 24/7 embutido (toggle "Modo AFK 24/7" liga/desliga a tela sempre acesa; o brilho
+ * da janela segue o do aparelho).
  */
 public class MainActivity extends Activity {
     private static final String TAG = "IdleLune";
@@ -74,6 +75,8 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private int panes;
     private int activeIndex;
+    /** Modo AFK 24/7: true mantem a tela acesa mesmo sem interacao. */
+    private boolean afkKeepAwake = true;
     /** Tela realmente exibida no momento (-1 = nenhuma ainda). */
     private int shownIndex = -1;
     /** true entre onStart e onStop (activity visivel). */
@@ -86,6 +89,7 @@ public class MainActivity extends Activity {
     private final Runnable bgPumpRunnable = new Runnable() {
         @Override
         public void run() {
+            enforceKeepAwakeOff();
             for (WebView wv : webViews) {
                 evaluate(wv, "window.__ilPump && window.__ilPump()");
             }
@@ -114,14 +118,16 @@ public class MainActivity extends Activity {
         panes = Games.clampPanes(prefs.getInt(Games.KEY_PANES, Games.DEFAULT_PANES));
         activeIndex = prefs.getInt(Games.KEY_ACTIVE, 0);
         if (activeIndex < 0 || activeIndex >= panes) activeIndex = 0;
+        afkKeepAwake = prefs.getBoolean(Games.KEY_AFK_24_7, true);
 
         multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         documentStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
         // Inspecao das paginas via adb/DevTools (so para validacao; desligado no APK final).
         WebView.setWebContentsDebuggingEnabled(WEBVIEW_DEBUG);
 
-        // Janela: tela ligada; o brilho segue o do aparelho (sem override na janela).
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Janela: tela ligada apenas se o modo AFK 24/7 estiver ativo; o brilho segue o do
+        // aparelho (sem override na janela).
+        applyKeepAwake();
 
         // Imersivo: barras de sistema ocultas (reaparecem ao deslizar da borda).
         applyImmersive();
@@ -188,6 +194,51 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyImmersive();
+    }
+
+    /** Aplica o flag de tela sempre acesa conforme o modo AFK 24/7. */
+    private void applyKeepAwake() {
+        if (afkKeepAwake) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            clearKeepScreenOn(getWindow().getDecorView());
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    /**
+     * Com o modo AFK desligado, a tela deve seguir o tempo de bloqueio do aparelho. Paginas
+     * (ex.: PokeIdle via Screen Wake Lock) podem marcar keepScreenOn nas WebViews, o que faz o
+     * ViewRootImpl re-adicionar FLAG_KEEP_SCREEN_ON; limpamos essas marcas periodicamente.
+     */
+    private void enforceKeepAwakeOff() {
+        if (afkKeepAwake) return;
+        if (clearKeepScreenOn(getWindow().getDecorView())) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private static boolean clearKeepScreenOn(View v) {
+        if (v == null) return false;
+        boolean cleared = false;
+        if (v.getKeepScreenOn()) {
+            v.setKeepScreenOn(false);
+            cleared = true;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (clearKeepScreenOn(g.getChildAt(i))) cleared = true;
+            }
+        }
+        return cleared;
+    }
+
+    private void setAfkKeepAwake(boolean enabled) {
+        afkKeepAwake = enabled;
+        prefs.edit().putBoolean(Games.KEY_AFK_24_7, enabled).apply();
+        applyKeepAwake();
+        rebuildDrawer();
     }
 
     private void loadPaneUrls() {
@@ -374,6 +425,11 @@ public class MainActivity extends Activity {
         tlp.topMargin = dp(14);
         content.addView(tabs, tlp);
 
+        LinearLayout.LayoutParams afkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        afkLp.topMargin = dp(10);
+        content.addView(buildAfkToggle(), afkLp);
+
         if (drawerTab == TAB_HEALTH) {
             healthView = new HealthView(this);
             content.addView(healthView, new LinearLayout.LayoutParams(
@@ -410,6 +466,50 @@ public class MainActivity extends Activity {
             WebView wv = (idx >= 0 && idx < webViews.size()) ? webViews.get(idx) : null;
             healthView.start(wv);
         }
+    }
+
+    /** Botao toggle global do modo AFK 24/7 (tela sempre acesa mesmo sem interacao). */
+    private LinearLayout buildAfkToggle() {
+        boolean on = afkKeepAwake;
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bg = on
+                ? Ui.gradient(this, new int[]{0x4D34D399, 0x1A5B8CFF},
+                        GradientDrawable.Orientation.LEFT_RIGHT, 13f, 1f, 0x8C34D399)
+                : Ui.solid(this, 0x0CFFFFFF, 13f, 1f, 0x16FFFFFF);
+        row.setBackground(Ui.ripple(bg));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(getString(on ? R.string.afk_desc_on : R.string.afk_desc_off));
+        row.setOnClickListener(v -> setAfkKeepAwake(!afkKeepAwake));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.text(this, getString(R.string.afk_title), 13.5f,
+                on ? Ui.TITLE : Ui.TEXT, true);
+        texts.addView(title);
+        TextView sub = Ui.text(this, getString(on ? R.string.afk_sub_on : R.string.afk_sub_off),
+                10f, on ? Ui.GREEN_FG : Ui.TEXT2, false);
+        sub.setPadding(0, dp(3), 0, 0);
+        texts.addView(sub);
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(Ui.oval(this, on ? Ui.GREEN : 0xFF3A4358,
+                1f, on ? 0xFF34D399 : 0xFF56617A));
+        View knob = new View(this);
+        knob.setBackground(Ui.oval(this, on ? Color.WHITE : 0xFFB6C2DC, 0, 0));
+        FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(18), dp(18));
+        klp.gravity = (on ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
+        klp.setMargins(dp(3), 0, dp(3), 0);
+        track.addView(knob, klp);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(42), dp(24));
+        tlp.leftMargin = dp(10);
+        row.addView(track, tlp);
+        return row;
     }
 
     private String gamesSummary() {

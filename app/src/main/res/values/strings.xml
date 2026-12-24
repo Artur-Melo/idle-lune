@@ -42,6 +42,12 @@
     <string name="badge_active">ATIVA</string>
     <string name="multi_profile_warn">WebView sem suporte a perfis múltiplos: as telas compartilham o mesmo login.</string>
 
+    <string name="afk_title">Modo AFK 24/7</string>
+    <string name="afk_sub_on">Ativado · tela sempre ligada</string>
+    <string name="afk_sub_off">Desativado · segue o tempo de tela do aparelho</string>
+    <string name="afk_desc_on">Modo AFK 24/7 ativado. Toque para desativar.</string>
+    <string name="afk_desc_off">Modo AFK 24/7 desativado. Toque para ativar.</string>
+
     <string name="handle_hint">Toque em uma tela para abrir o menu</string>
     <string name="handle_desc">Abrir ou fechar o menu</string>
     <string name="btn_close">FECHAR</string>

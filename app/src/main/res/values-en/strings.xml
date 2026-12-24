@@ -42,6 +42,12 @@
     <string name="badge_active">ACTIVE</string>
     <string name="multi_profile_warn">WebView does not support multiple profiles: all screens share the same login.</string>
 
+    <string name="afk_title">AFK 24/7 mode</string>
+    <string name="afk_sub_on">On · screen stays on</string>
+    <string name="afk_sub_off">Off · follows device screen timeout</string>
+    <string name="afk_desc_on">AFK 24/7 mode on. Tap to turn off.</string>
+    <string name="afk_desc_off">AFK 24/7 mode off. Tap to turn on.</string>
+
     <string name="handle_hint">Tap a screen to open the menu</string>
     <string name="handle_desc">Open or close the menu</string>
     <string name="btn_close">CLOSE</string>
