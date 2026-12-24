@@ -35,6 +35,23 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
   suspenso e mídias ficam mudas.
 - `window.__ilStandby(true|false)` alterna o estado; `window.__ilTakeFps()` devolve o FPS
   médio desde a última chamada (usado pela aba Saúde).
+- `window.__ilPump()` expõe a mesma bomba de 2 Hz para ser chamada de fora da página.
+
+## Pump nativo e limites do background
+
+- O Chromium congela os timers JS da página quando a Activity perde a visibilidade
+  (HOME ou tela apagada): rAF para em ~30 s e `setInterval`/Worker em ~60 s. O
+  `evaluateJavascript` nativo continua executando mesmo assim.
+- `MainActivity` mantém um `Handler` na main thread que, a cada 400 ms, chama
+  `window.__ilPump()` em todas as WebViews (de `onStart` a `onDestroy`). Na tela ativa o
+  pump é no-op (`standby=false`); nas telas em espera ele entrega o loop de 2 Hz e evita
+  que os timers nativos delas sejam throttlados.
+- Limite conhecido: com a Activity invisível (minimizada ou tela apagada), o Chromium
+  também congela as tarefas de rede do renderer (respostas de `fetch`, eventos de
+  `WebSocket`) após ~60 s — só o JS chamado por `evaluateJavascript` roda. Jogos locais
+  (simulação via rAF, como o Valor Idle) continuam evoluindo com o pump; jogos dirigidos
+  pelo servidor (PokeIdle I.O) param de receber atualizações e congelam. Para esses, o app
+  precisa ficar aberto em primeiro plano (modo 24/7 com brilho 0).
 
 ## Ciclo de vida e 24/7
 
@@ -71,4 +88,3 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
 - `applicationId` padrão `app.idlelune`, sobrescrito por `-PappId=` ou `appId` no
   `keystore.properties` local.
 - Testes JVM em `app/src/test` cobrem `Games.java`.
-
