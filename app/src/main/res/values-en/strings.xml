@@ -42,7 +42,7 @@
     <string name="badge_active">ACTIVE</string>
     <string name="multi_profile_warn">WebView does not support multiple profiles: all screens share the same login.</string>
 
-    <string name="handle_hint">Tap a screen to open · brightness 0 when closed</string>
+    <string name="handle_hint">Tap a screen to open the menu</string>
     <string name="handle_desc">Open or close the menu</string>
     <string name="btn_close">CLOSE</string>
     <string name="version_footer">Idle Lune v%1$s</string>

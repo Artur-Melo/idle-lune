@@ -57,12 +57,11 @@ import java.util.Set;
 /**
  * Idle Lune - atividade unica. Pilha de WebViews (uma por tela, em perfil isolado quando
  * MULTI_PROFILE e suportado), com apenas a tela ativa desenhada, drawer programatico e
- * modo 24/7 embutido (tela ligada + brilho 0 apenas nesta janela do app).
+ * modo 24/7 embutido (tela ligada; o brilho da janela segue o do aparelho).
  */
 public class MainActivity extends Activity {
     private static final String TAG = "IdleLune";
     private static final int REQ_NOTIFICATIONS = 1001;
-    private static final float DRAWER_BRIGHTNESS = 0.8f;
     private static final int TAB_SCREENS = 0;
     private static final int TAB_HEALTH = 1;
     private static final int DRAWER_WIDTH_DP = 300;
@@ -121,9 +120,8 @@ public class MainActivity extends Activity {
         // Inspecao das paginas via adb/DevTools (so para validacao; desligado no APK final).
         WebView.setWebContentsDebuggingEnabled(WEBVIEW_DEBUG);
 
-        // Janela: tela ligada + brilho 0 apenas nesta janela (nao altera o sistema).
+        // Janela: tela ligada; o brilho segue o do aparelho (sem override na janela).
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setWindowBrightness(0f);
 
         // Imersivo: barras de sistema ocultas (reaparecem ao deslizar da borda).
         applyImmersive();
@@ -190,20 +188,6 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyImmersive();
-    }
-
-    private void setWindowBrightness(float value) {
-        try {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.screenBrightness = value;
-            getWindow().setAttributes(lp);
-        } catch (Exception ignored) {
-        }
-    }
-
-    /** Ao fechar o menu, volta ao brilho 0 da janela (modo 24/7 embutido), seja qual for o brilho do sistema. */
-    private void restoreWindowBrightness() {
-        setWindowBrightness(0f);
     }
 
     private void loadPaneUrls() {
@@ -959,9 +943,7 @@ public class MainActivity extends Activity {
         lp.width = open ? dp(DRAWER_WIDTH_DP) : 0;
         drawer.setLayoutParams(lp);
         if (open) {
-            // Ilumina a tela enquanto o menu esta aberto (o app roda com brilho 0).
             drawerTab = TAB_SCREENS;
-            setWindowBrightness(DRAWER_BRIGHTNESS);
             rebuildDrawer();
         } else {
             if (healthView != null) {
@@ -969,7 +951,6 @@ public class MainActivity extends Activity {
                 healthView = null;
             }
             drawerTab = TAB_SCREENS;
-            restoreWindowBrightness();
         }
     }
 

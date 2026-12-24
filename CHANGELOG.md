@@ -4,6 +4,24 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.3.1] — 2026-12-23
+
+### Modo 24/7
+- Removido o controle automático de brilho da janela (brilho 0 no app e 0,8 com o menu aberto).
+  A janela agora segue o brilho do aparelho e o app não sobrescreve mais o brilho exibido.
+  `FLAG_KEEP_SCREEN_ON` continua mantendo a tela acesa.
+
+### WebViews e segundo plano
+- Pump nativo de quadros (`window.__ilPump` chamado por um `Handler` a cada 400 ms) para as
+  telas em espera: o loop a 2 Hz continua mesmo quando o Chromium limita os timers da página, e
+  as telas em espera são atendidas também com o app em primeiro plano.
+- Limite conhecido: com a Activity invisível (app minimizado ou tela apagada), o Chromium
+  congela eventos de rede da página (`WebSocket`/`fetch`) após ~1 min; jogos locais (Valor Idle)
+  continuam evoluindo, jogos via servidor (PokeIdle I.O) param até o app voltar para frente.
+
+### Interface e documentação
+- Texto da alça do menu e documentação (README e ARCHITECTURE) atualizados.
+
 ## [1.3.0] — 2026-12-22
 
 Primeira versão pública do repositório (evolução da versão privada 1.2.0).

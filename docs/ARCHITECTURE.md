@@ -7,7 +7,7 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
 
 | Arquivo | Papel |
 |---------|-------|
-| `MainActivity.java` | Activity única: cria e gerencia as WebViews, os perfis, o drawer, o ciclo de vida e o brilho da janela |
+| `MainActivity.java` | Activity única: cria e gerencia as WebViews, os perfis, o drawer, o ciclo de vida e o pump nativo |
 | `Games.java` | Constantes e utilitários de URL puros (sem Android): canonicalização HTTPS, hosts permitidos, regras de origem, nomes de perfil e chaves de preferências |
 | `KeepAliveService.java` | Serviço de primeiro plano com wake lock parcial (`IdleLune:telas`) e notificação persistente |
 | `BootReceiver.java` | Best-effort no `BOOT_COMPLETED`: inicia o serviço e tenta abrir a activity |
@@ -51,11 +51,11 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
   `WebSocket`) após ~60 s — só o JS chamado por `evaluateJavascript` roda. Jogos locais
   (simulação via rAF, como o Valor Idle) continuam evoluindo com o pump; jogos dirigidos
   pelo servidor (PokeIdle I.O) param de receber atualizações e congelam. Para esses, o app
-  precisa ficar aberto em primeiro plano (modo 24/7 com brilho 0).
+  precisa ficar aberto em primeiro plano (modo 24/7, tela sempre ligada).
 
 ## Ciclo de vida e 24/7
 
-- `FLAG_KEEP_SCREEN_ON` e `screenBrightness = 0` na janela do app; o drawer aberto usa 0,8.
+- `FLAG_KEEP_SCREEN_ON` na janela do app; o brilho da janela não é sobrescrito (segue o brilho do aparelho).
 - `onStart`/`onStop` acordam/colocam em espera a tela exibida.
 - `KeepAliveService` é iniciado em `onCreate`/`onResume` e mantém o processo vivo; é
   `START_STICKY` e usa notificação em canal de baixa importância.

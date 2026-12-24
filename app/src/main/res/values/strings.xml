@@ -42,7 +42,7 @@
     <string name="badge_active">ATIVA</string>
     <string name="multi_profile_warn">WebView sem suporte a perfis múltiplos: as telas compartilham o mesmo login.</string>
 
-    <string name="handle_hint">Toque em uma tela para abrir · brilho 0 ao fechar</string>
+    <string name="handle_hint">Toque em uma tela para abrir o menu</string>
     <string name="handle_desc">Abrir ou fechar o menu</string>
     <string name="btn_close">FECHAR</string>
     <string name="version_footer">Idle Lune v%1$s</string>
