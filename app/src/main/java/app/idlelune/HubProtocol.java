@@ -155,7 +155,8 @@ final class HubProtocol {
     }
 
     private static Outcome handleStorageGet(HubStore store, int bucket, Object id, Map<?, ?> req) {
-        Object keys = req.get("keys");
+        // O shim manda objeto de defaults no campo "defaults"; "keys" aceita qualquer forma.
+        Object keys = req.containsKey("keys") ? req.get("keys") : req.get("defaults");
         return ok(id, store.get(bucket, keys));
     }
 

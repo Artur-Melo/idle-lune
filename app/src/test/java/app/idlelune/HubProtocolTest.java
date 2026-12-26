@@ -139,6 +139,12 @@ public class HubProtocolTest {
         // valor existente (global) tem prioridade sobre o default
         assertEquals(true, defaults.get("enabled"));
         assertEquals(true, defaults.get("hub_potencial"));
+
+        // formato enviado pelo shim: objeto de defaults no campo "defaults"
+        Map<String, Object> shimDefaults = resultOf(call(store, HubProtocol.Role.PANE, 2,
+                "{\"op\":\"storage.get\",\"defaults\":{\"intervalMs\":800,\"rotom_player_gold\":0}}", null));
+        assertEquals(800L, shimDefaults.get("intervalMs"));
+        assertEquals(0L, shimDefaults.get("rotom_player_gold"));
     }
 
     @Test
