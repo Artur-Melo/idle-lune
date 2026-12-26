@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idle Lune 1.5.0 — Porte do PokeIdle Hub — Design</title>
+<style>
+  :root{
+    --bg:#0a0d16; --bg2:#0e1322; --panel:#121a2c; --panel2:#17213a;
+    --line:#26314f; --line2:#334168;
+    --txt:#e8ecf7; --mut:#8e99b8; --dim:#6b7696;
+    --gold:#f2c86b; --violet:#9b8cff; --violet2:#7c6cf0;
+    --teal:#4ed6b0; --blue:#5fb3ff; --red:#ff7183; --orange:#ffab5e;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:
+      radial-gradient(900px 420px at 12% -8%, rgba(155,140,255,.16), transparent 60%),
+      radial-gradient(800px 380px at 92% -4%, rgba(242,200,107,.10), transparent 60%),
+      var(--bg);
+    color:var(--txt); line-height:1.45; font-size:14px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:34px 26px 80px}
+  header.top{display:flex;gap:18px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
+  .brand{display:flex;gap:14px;align-items:center}
+  .moon{width:46px;height:46px;border-radius:14px;flex:none;
+    background:radial-gradient(circle at 35% 35%, #fff6d8, var(--gold) 45%, #c9973a 100%);
+    box-shadow:0 0 0 1px rgba(242,200,107,.45), 0 8px 26px rgba(242,200,107,.20);
+    position:relative;overflow:hidden}
+  .moon::after{content:"";position:absolute;width:34px;height:34px;border-radius:50%;
+    background:#131a2c;right:-12px;top:4px}
+  h1{font-size:24px;margin:0;letter-spacing:.2px}
+  .sub{color:var(--mut);font-size:13px;margin-top:2px}
+  .badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .badge{font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line2);background:var(--panel);color:var(--mut);white-space:nowrap}
+  .badge.ok{border-color:rgba(78,214,176,.45);color:var(--teal);background:rgba(78,214,176,.08)}
+  .badge.off{border-color:rgba(255,113,131,.4);color:#ff9aa7;background:rgba(255,113,131,.07);text-decoration:line-through;text-decoration-thickness:1px}
+  .badge.gold{border-color:rgba(242,200,107,.45);color:var(--gold);background:rgba(242,200,107,.07)}
+
+  nav.toc{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 26px}
+  nav.toc a{font-size:12px;color:var(--mut);text-decoration:none;border:1px solid var(--line);padding:5px 11px;border-radius:999px;background:rgba(18,26,44,.6)}
+  nav.toc a:hover{color:var(--txt);border-color:var(--line2)}
+
+  section{margin:34px 0 0}
+  .sec-h{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+  .sec-n{font:600 11px/1 var(--mono);color:var(--gold);border:1px solid rgba(242,200,107,.35);padding:5px 7px;border-radius:7px;background:rgba(242,200,107,.07)}
+  .sec-h h2{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+  .sec-h p{margin:0;color:var(--mut);font-size:12.5px}
+  .card{background:linear-gradient(180deg,rgba(23,33,58,.88),rgba(18,26,44,.92));border:1px solid var(--line);border-radius:14px;padding:16px}
+  .chip{display:inline-flex;align-items:center;gap:5px;font:500 11px/1.25 var(--mono);padding:4px 7px;border-radius:6px;border:1px solid var(--line2);background:rgba(10,13,22,.55);color:#c9d2ea;white-space:nowrap}
+  .chip.g{border-color:rgba(78,214,176,.4);color:#9cefd9;background:rgba(78,214,176,.07)}
+  .chip.v{border-color:rgba(155,140,255,.45);color:#c7beff;background:rgba(155,140,255,.09)}
+  .chip.y{border-color:rgba(242,200,107,.4);color:#f6d996;background:rgba(242,200,107,.07)}
+  .chip.r{border-color:rgba(255,113,131,.35);color:#ffa3ae;background:rgba(255,113,131,.06);text-decoration:line-through;opacity:.8}
+  .chip.b{border-color:rgba(95,179,255,.4);color:#a8d5ff;background:rgba(95,179,255,.07)}
+  .muted{color:var(--mut)}
+  .small{font-size:12px}
+  .mono{font-family:var(--mono)}
+
+  /* ---------- architecture ---------- */
+  .panes-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .pane{border:1px solid var(--line2);border-radius:12px;background:linear-gradient(180deg,#18223c,#121a2c);padding:10px 10px 11px;position:relative;min-width:0}
+  .pane .ph{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+  .pane .pname{font-weight:650;font-size:13px}
+  .pane .pid{font:10.5px var(--mono);color:var(--dim)}
+  .pane .stack{display:flex;flex-direction:column;gap:5px}
+  .pane .chip{justify-content:center;text-align:center;white-space:normal;line-height:1.25}
+  .pane .acct{margin-top:8px;border-top:1px dashed var(--line);padding-top:7px;font-size:10.5px;color:var(--mut);display:flex;justify-content:space-between;gap:4px}
+  .pane .acct b{color:#c7beff;font-weight:600}
+  .flowline{display:flex;align-items:center;gap:10px;margin:12px 0}
+  .flowline .bar{flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line2),transparent)}
+  .arrow{width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);display:grid;place-items:center;color:var(--gold);font-size:15px;flex:none}
+  .bridge{border:1px solid rgba(242,200,107,.45);background:rgba(242,200,107,.06);border-radius:12px;padding:11px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .bridge .bt{font-weight:650;color:#f7dfa8;display:flex;align-items:center;gap:8px}
+  .bridge .bd{color:var(--mut);font-size:12px}
+  .store{display:grid;grid-template-columns:1.05fr 1.25fr;gap:12px;align-items:stretch}
+  .store .core{border:1px solid var(--line2);border-radius:12px;background:linear-gradient(180deg,#1a2542,#131b30);padding:14px}
+  .store .core h3{margin:0 0 4px;font-size:14px}
+  .store .core .meta{color:var(--mut);font-size:11.5px;font-family:var(--mono);margin-bottom:10px}
+  .bucket{border:1px solid var(--line);border-radius:10px;padding:10px;background:rgba(10,13,22,.4)}
+  .bucket h4{margin:0 0 7px;font-size:11.5px;letter-spacing:.5px;text-transform:uppercase;display:flex;gap:7px;align-items:center}
+  .bucket.glob{border-color:rgba(78,214,176,.35)}
+  .bucket.glob h4{color:var(--teal)}
+  .bucket.per{border-color:rgba(155,140,255,.38)}
+  .bucket.per h4{color:#c7beff}
+  .keys{display:flex;flex-wrap:wrap;gap:5px}
+  .keys .chip{font-size:10.5px}
+  .consumers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .consumer{border:1px solid var(--line2);border-radius:12px;background:linear-gradient(180deg,#17223d,#111829);padding:13px 14px}
+  .consumer h3{margin:0 0 3px;font-size:13.5px;display:flex;align-items:center;gap:8px}
+  .consumer p{margin:0;color:var(--mut);font-size:12px}
+  .consumer .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .orig{font:10.5px var(--mono);color:var(--dim);margin-top:6px}
+
+  /* ---------- pipeline ---------- */
+  .pipe-group{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(10,13,22,.35)}
+  .pipe-group .tg{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin-bottom:9px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .pipe .step{display:inline-flex;align-items:center;gap:5px;font:500 11.5px/1.2 var(--mono);padding:6px 9px;border-radius:8px;border:1px solid var(--line2);background:#131c32;color:#d5dcf0}
+  .pipe .step.shim{border-color:rgba(242,200,107,.55);color:#f7dfa8;background:rgba(242,200,107,.08)}
+  .pipe .step.boot{border-color:rgba(95,179,255,.5);color:#b3daff;background:rgba(95,179,255,.08)}
+  .pipe .sep{color:var(--dim);font-size:11px}
+  .pipe-arrow{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;color:var(--dim);font-size:12px}
+  .excluded{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .note{display:flex;gap:8px;align-items:flex-start;margin-top:11px;color:var(--mut);font-size:12px}
+  .note .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);margin-top:5px;flex:none}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+  /* ---------- hub tab wireframe ---------- */
+  .phone-wrap{display:grid;grid-template-columns:360px 1fr;gap:22px;align-items:start}
+  .phone{border:1px solid var(--line2);border-radius:26px;padding:10px;background:#0c1120;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  .screen{border-radius:18px;overflow:hidden;background:#0e1426;border:1px solid var(--line)}
+  .appbar{display:flex;align-items:center;gap:10px;padding:11px 12px;background:#131b30;border-bottom:1px solid var(--line)}
+  .appbar .ic{width:26px;height:26px;border-radius:8px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut);font-size:13px}
+  .appbar .ttl{font-weight:650;font-size:13px}
+  .appbar .pill{margin-left:auto;font:10px var(--mono);color:var(--dim);border:1px solid var(--line);padding:3px 7px;border-radius:999px}
+  .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid var(--line);background:#10172b}
+  .tabs div{padding:9px 0;text-align:center;font-size:12px;color:var(--mut);border-bottom:2px solid transparent}
+  .tabs div.on{color:var(--txt);border-bottom-color:var(--gold);font-weight:600}
+  .drawer-body{padding:12px 12px 14px;display:flex;flex-direction:column;gap:9px}
+  .hrow{border:1px solid var(--line);border-radius:11px;background:rgba(19,27,48,.7);padding:10px 11px}
+  .hrow .lbl{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hrow .lbl b{font-size:12.5px;font-weight:600}
+  .hrow small{display:block;color:var(--mut);font-size:10.5px;margin-top:2px}
+  .sw{width:34px;height:19px;border-radius:999px;background:#2a3657;position:relative;flex:none;border:1px solid var(--line2)}
+  .sw::after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:#9aa5c2;top:2px;left:2px}
+  .sw.on{background:rgba(242,200,107,.35);border-color:rgba(242,200,107,.6)}
+  .sw.on::after{left:16px;background:var(--gold)}
+  .stepper{display:flex;align-items:center;gap:6px}
+  .stepper .sb{width:22px;height:22px;border-radius:7px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut);font-size:12px;background:#0f1629}
+  .stepper .val{font:600 12px var(--mono);color:#f6d996;min-width:56px;text-align:center}
+  .passe-list{display:flex;flex-direction:column;gap:4px;margin-top:7px}
+  .passe-list .pl{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--mut);border-top:1px dashed var(--line);padding-top:4px}
+  .passe-list .pl b{color:#c7beff;font-weight:600;font-family:var(--mono);font-size:10px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 12px;border-radius:11px;border:1px solid rgba(242,200,107,.5);background:linear-gradient(180deg,rgba(242,200,107,.18),rgba(242,200,107,.07));color:#f8e3ae;font-weight:650;font-size:12.5px}
+  .credit{font-size:10px;color:var(--dim);text-align:center;line-height:1.4;margin-top:2px}
+  .callouts{display:flex;flex-direction:column;gap:10px}
+  .callout{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:rgba(18,26,44,.6)}
+  .callout b{display:block;font-size:12.5px;margin-bottom:2px}
+  .callout span{color:var(--mut);font-size:12px}
+  .callout .chip{margin-top:7px}
+
+  /* ---------- cockpit wireframe ---------- */
+  .cockpit-frame{border:1px solid var(--line2);border-radius:16px;background:#0b1020;padding:10px;box-shadow:0 22px 60px rgba(0,0,0,.5)}
+  .nativebar{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--line);background:#121a2e;border-radius:10px 10px 0 0}
+  .nativebar .back{width:24px;height:24px;border-radius:7px;border:1px solid var(--line2);display:grid;place-items:center;color:var(--mut);font-size:13px}
+  .nativebar .nt{font-weight:600;font-size:12.5px}
+  .nativebar .nx{margin-left:auto;font-size:10px;color:var(--dim);font-family:var(--mono)}
+  .ck{background:linear-gradient(160deg,#10182d 0%,#0c1222 100%);border:1px solid var(--line);border-radius:0 0 10px 10px;overflow:hidden}
+  .ck-top{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);background:#121a2e;flex-wrap:wrap}
+  .ck-brand{display:flex;align-items:center;gap:7px;font-weight:700;font-size:12px;letter-spacing:.4px;color:#f2c86b}
+  .ck-brand i{width:18px;height:18px;border-radius:6px;background:radial-gradient(circle at 35% 35%,#fff3cf,#f2c86b 50%,#b9832b);display:block}
+  .ck-sel{display:flex;align-items:center;gap:6px;border:1px solid rgba(155,140,255,.55);background:rgba(155,140,255,.12);border-radius:9px;padding:5px 9px;font-size:11px;color:#d9d3ff;position:relative}
+  .ck-sel::after{content:"▾";font-size:10px;color:#b7adff;margin-left:3px}
+  .ck-sel em{font-style:normal;font-size:9px;letter-spacing:.5px;color:#8f82e8;border:1px solid rgba(155,140,255,.4);padding:1px 4px;border-radius:4px}
+  .ck-cur{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .ck-cur .cc{font-size:10px;padding:4px 7px;border-radius:7px;border:1px solid var(--line);background:rgba(10,13,22,.5);color:#cdd5ea;font-family:var(--mono)}
+  .ck-cur .cc.g{border-color:rgba(78,214,176,.35);color:#9cefd9}
+  .ck-cur .cc.y{border-color:rgba(242,200,107,.35);color:#f6d996}
+  .ck-body{display:grid;grid-template-columns:1.05fr 1.3fr 1fr;gap:9px;padding:10px}
+  .ck-col{border:1px solid var(--line);border-radius:11px;background:rgba(15,22,40,.75);padding:9px;min-height:260px;display:flex;flex-direction:column;gap:7px}
+  .ck-col .ch{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--mut);font-weight:600}
+  .tag{font-size:8.5px;letter-spacing:.5px;padding:2px 5px;border-radius:4px;font-family:var(--mono);border:1px solid var(--line2);color:var(--mut);text-transform:none}
+  .tag.g{border-color:rgba(78,214,176,.45);color:var(--teal);background:rgba(78,214,176,.07)}
+  .tag.v{border-color:rgba(155,140,255,.5);color:#c7beff;background:rgba(155,140,255,.09)}
+  .rule{border:1px solid var(--line);border-radius:8px;background:rgba(10,13,22,.45);padding:7px 8px;font-size:10.5px;color:#c9d2ea;display:flex;flex-direction:column;gap:3px}
+  .rule b{font-size:10.5px;color:#eef1fb;font-weight:600}
+  .rule span{color:var(--dim);font-size:9.5px;font-family:var(--mono)}
+  .mk{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;background:rgba(10,13,22,.45);padding:6px 8px;font-size:10.5px}
+  .mk span{font-family:var(--mono);font-size:9.5px;color:var(--dim)}
+  .mk b{color:#f6d996;font-weight:600}
+  .log{font-family:var(--mono);font-size:9.5px;color:#b9c3dd;border-left:2px solid rgba(155,140,255,.5);padding:3px 0 3px 7px;background:rgba(155,140,255,.04)}
+  .log.g{border-left-color:rgba(78,214,176,.6);background:rgba(78,214,176,.04)}
+  .ck-cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .mockbar{height:7px;border-radius:99px;background:linear-gradient(90deg,var(--line2),var(--line));opacity:.6;margin-top:6px}
+  .mockbar.w60{width:60%} .mockbar.w80{width:80%} .mockbar.w40{width:40%}
+
+  /* ---------- security table ---------- */
+  table.sec{width:100%;border-collapse:collapse;font-size:12px}
+  table.sec th,table.sec td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.sec th{font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--mut);font-weight:600}
+  table.sec td:first-child{white-space:nowrap;font-weight:600}
+  ul.clean{margin:0;padding-left:18px;color:var(--mut);font-size:12px}
+  ul.clean li{margin:4px 0}
+  ul.clean b{color:var(--txt);font-weight:600}
+  code.k{font:10.5px var(--mono);color:#c7beff;background:rgba(155,140,255,.08);border:1px solid rgba(155,140,255,.22);padding:1px 4px;border-radius:4px}
+  footer{margin-top:38px;border-top:1px solid var(--line);padding-top:14px;color:var(--dim);font-size:11.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+  @media (max-width: 980px){
+    .panes-row{grid-template-columns:repeat(2,1fr)}
+    .store,.consumers,.grid2,.phone-wrap{grid-template-columns:1fr}
+    .ck-body{grid-template-columns:1fr}
+  }
+  @media (max-width: 560px){
+    .panes-row{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="moon" aria-hidden="true"></div>
+      <div>
+        <h1>Idle Lune 1.5.0 — Porte do PokeIdle Hub</h1>
+        <div class="sub">Design visual · 26/12/2026 · build privado S20 FE primeiro · nada publicado sem nova liberação</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge gold">PokeIdle Hub v1.0.5 · porte autorizado</span>
+      <span class="badge ok">Dados por tela</span>
+      <span class="badge off">Voto automático IdleHub (fora por enquanto)</span>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <a href="#arch">1 · Arquitetura</a>
+    <a href="#pipe">2 · Injeção nas telas</a>
+    <a href="#scope">3 · O que é global e por tela</a>
+    <a href="#hubtab">4 · Wireframe: aba Hub</a>
+    <a href="#cockpit">5 · Wireframe: Cockpit</a>
+    <a href="#sec">6 · Segurança e ACL</a>
+  </nav>
+
+  <!-- ================= 1. ARCH ================= -->
+  <section id="arch">
+    <div class="sec-h">
+      <span class="sec-n">01</span>
+      <h2>Arquitetura</h2>
+      <p>5 WebViews isoladas (+ standby do Idle Lune) → bridge restrita → HubStore central → Cockpit e aba Hub</p>
+    </div>
+
+    <div class="card">
+      <div class="panes-row">
+        <div class="pane">
+          <div class="ph"><span class="pname">Tela 1</span><span class="pid">pane0</span></div>
+          <div class="stack">
+            <span class="chip y">standby.js · Idle Lune</span>
+            <span class="chip b">bundle Hub (shim + auto-capture + sniper + rate + passe)</span>
+          </div>
+          <div class="acct"><span>saldo · anúncios</span><b>perfil próprio</b></div>
+        </div>
+        <div class="pane">
+          <div class="ph"><span class="pname">Tela 2</span><span class="pid">pane1</span></div>
+          <div class="stack">
+            <span class="chip y">standby.js · Idle Lune</span>
+            <span class="chip b">bundle Hub (shim + auto-capture + sniper + rate + passe)</span>
+          </div>
+          <div class="acct"><span>saldo · anúncios</span><b>perfil próprio</b></div>
+        </div>
+        <div class="pane">
+          <div class="ph"><span class="pname">Tela 3</span><span class="pid">pane2</span></div>
+          <div class="stack">
+            <span class="chip y">standby.js · Idle Lune</span>
+            <span class="chip b">bundle Hub (shim + auto-capture + sniper + rate + passe)</span>
+          </div>
+          <div class="acct"><span>saldo · anúncios</span><b>perfil próprio</b></div>
+        </div>
+        <div class="pane">
+          <div class="ph"><span class="pname">Tela 4</span><span class="pid">pane3</span></div>
+          <div class="stack">
+            <span class="chip y">standby.js · Idle Lune</span>
+            <span class="chip b">bundle Hub (shim + auto-capture + sniper + rate + passe)</span>
+          </div>
+          <div class="acct"><span>saldo · anúncios</span><b>perfil próprio</b></div>
+        </div>
+        <div class="pane">
+          <div class="ph"><span class="pname">Tela 5</span><span class="pid">pane4</span></div>
+          <div class="stack">
+            <span class="chip y">standby.js · Idle Lune</span>
+            <span class="chip b">bundle Hub (shim + auto-capture + sniper + rate + passe)</span>
+          </div>
+          <div class="acct"><span>saldo · anúncios</span><b>perfil próprio</b></div>
+        </div>
+      </div>
+
+      <div class="flowline">
+        <div class="bar"></div>
+        <div class="arrow">⇅</div>
+        <div class="bar"></div>
+      </div>
+
+      <div class="bridge">
+        <div>
+          <div class="bt"><span>🌉</span> Bridge <span class="mono" style="font-weight:500;color:#d8c48c">IdleLuneHub</span> — <span class="mono" style="font-weight:500;color:#d8c48c">WebMessageListener</span></div>
+          <div class="bd">objeto injetado só na origem <span class="mono">https://pokeidle.io</span> · Java rejeita <span class="mono">!isMainFrame</span> · protocolo JSON assíncrono com id de requisição</div>
+        </div>
+        <div class="badges">
+          <span class="chip y">storage.get / set / remove / clear</span>
+          <span class="chip y">runtime.sendMessage</span>
+          <span class="chip y">sniper.ruleBought (atômico)</span>
+          <span class="chip r">addJavascriptInterface (só fallback + token)</span>
+        </div>
+      </div>
+
+      <div class="flowline">
+        <div class="bar"></div>
+        <div class="arrow">⇅</div>
+        <div class="bar"></div>
+      </div>
+
+      <div class="store">
+        <div class="core">
+          <h3>HubStore <span class="muted" style="font-weight:400;font-size:12px">· em Java, fonte única da verdade</span></h3>
+          <div class="meta">filesDir/hub_storage.json · cache em memória · escrita atômica (tmp + rename) debounced 250 ms · ops serializadas</div>
+          <div class="bucket glob">
+            <h4><span>🌐 Global</span><span style="color:var(--dim);text-transform:none;letter-spacing:0;font-weight:400">vale para todas as telas</span></h4>
+            <div class="keys">
+              <span class="chip g">enabled</span><span class="chip g">intervalMs</span><span class="chip g">hub_potencial</span><span class="chip g">hub_passe_auto</span>
+              <span class="chip g">rotom_sniper_enabled</span><span class="chip g">rotom_sniper_rules</span><span class="chip g">rotom_sniper_config</span>
+              <span class="chip g">rotom_market_catalog</span><span class="chip g">rotom_rmt_catalog</span><span class="chip g">rotom_items_names</span>
+              <span class="chip g">rotom_items_dynamic</span><span class="chip g">rotom_item_offers</span><span class="chip g">rotom_pix_config</span>
+              <span class="chip g">rotom_pending_cockpit_tab</span><span class="chip g">pip_cache_v1</span><span class="chip g">pip_x</span>
+            </div>
+          </div>
+          <div class="bucket per" style="margin-top:10px">
+            <h4><span>👤 Por tela</span><span style="color:var(--dim);text-transform:none;letter-spacing:0;font-weight:400">bucket panes["0".."4"]</span></h4>
+            <div class="keys">
+              <span class="chip v">rotom_player_gold</span><span class="chip v">rotom_player_orbs</span><span class="chip v">rotom_player_diamonds</span>
+              <span class="chip v">rotom_player_vip</span><span class="chip v">rotom_my_listings</span><span class="chip v">rotom_sniper_logs</span>
+              <span class="chip v">passe_ultimo</span><span class="chip v">passe_proxima</span><span class="chip v">passe_status</span>
+            </div>
+            <div class="note" style="margin-top:8px"><span class="dot" style="background:var(--violet)"></span><span>O script continua usando o mesmo nome de chave; o shim roteia pelo índice da WebView. <span class="mono">pokeidle-hunt:*</span> (Auto Hunt/geo) fica no <span class="mono">localStorage</span> isolado de cada tela.</span></div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="consumers">
+            <div class="consumer">
+              <h3>🛰️ CockpitActivity</h3>
+              <p>Activity própria em paisagem, imersiva, barra nativa Voltar + título, WebView via WebViewAssetLoader.</p>
+              <div class="row">
+                <span class="chip b">origem appassets</span>
+                <span class="chip v">seletor Tela 1..5</span>
+                <span class="chip g">regras globais</span>
+                <span class="chip y">export/import JSON</span>
+              </div>
+              <div class="orig">tabs.query → telas registradas · tabs.sendMessage → hub-boot.js · saveTextFile via MediaStore</div>
+            </div>
+            <div class="consumer">
+              <h3>🌙 Aba “Hub” no drawer</h3>
+              <p>Terceira aba nativa: Telas | Saúde | Hub. Sem popup.html, sem controle de voto.</p>
+              <div class="row">
+                <span class="chip y">Auto capturar + intervalo</span>
+                <span class="chip y">Potencial</span>
+                <span class="chip y">Resgate do Passe</span>
+                <span class="chip y">status por tela</span>
+                <span class="chip y">Abrir Cockpit</span>
+              </div>
+              <div class="orig">Java lê/escreve direto no HubStore e dispara onChanged às telas</div>
+            </div>
+          </div>
+          <div class="card" style="padding:12px 14px;background:rgba(10,13,22,.4)">
+            <div class="small muted" style="margin-bottom:6px">O que virou Java (era <span class="mono">background.js</span> / <span class="mono">popup</span>)</div>
+            <div class="row" style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="chip">abrir Cockpit</span>
+              <span class="chip">toggles + intervalo</span>
+              <span class="chip">status do Passe por tela</span>
+              <span class="chip r">VOTO_DISPONIVEL / VOTO_AUTO_*</span>
+              <span class="chip r">WebView de voto idlehub.io</span>
+              <span class="chip r">notificação de atenção</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 2. PIPE ================= -->
+  <section id="pipe">
+    <div class="sec-h">
+      <span class="sec-n">02</span>
+      <h2>Injeção nas telas PokeIdle</h2>
+      <p>um bundle só em <span class="mono">addDocumentStartJavaScript</span> (origem <span class="mono">https://pokeidle.io</span>, só frame principal), montado em Java</p>
+    </div>
+    <div class="grid2">
+      <div class="pipe-group">
+        <div class="tg"><span>document-start · mundo principal</span><span>executa em ordem</span></div>
+        <div class="pipe">
+          <span class="step shim">hub-shim.js</span><span class="sep">→</span>
+          <span class="step">CSS em &lt;style&gt;</span><span class="sep">→</span>
+          <span class="step">hook.js</span><span class="sep">→</span>
+          <span class="step">game.js</span><span class="sep">→</span>
+          <span class="step">ritmo.js</span><span class="sep">→</span>
+          <span class="step">engine.js</span><span class="sep">→</span>
+          <span class="step">geo.js</span><span class="sep">→</span>
+          <span class="step">ui.js</span><span class="sep">→</span>
+          <span class="step">auto.js</span><span class="sep">→</span>
+          <span class="step">items_db.js</span><span class="sep">→</span>
+          <span class="step">injected.js *</span><span class="sep">→</span>
+          <span class="step boot">hub-boot.js</span>
+        </div>
+        <div class="note"><span class="dot"></span><span>* <span class="mono">injected.js</span> sem o bloco anti-inatividade (linhas 7–35). <span class="mono">hub-boot.js</span> = antigo <span class="mono">content_script.js</span> sem injeção de &lt;script&gt;; <span class="mono">SNIPER_BOUGHT</span> chama <span class="mono">sniper.ruleBought</span> atômico.</span></div>
+      </div>
+
+      <div class="pipe-group">
+        <div class="tg"><span>DOM pronto</span><span>embrulhados em DOM-ready</span></div>
+        <div class="pipe">
+          <span class="step">auto-capture/content.js</span>
+          <span class="step">potencial/content.js †</span>
+          <span class="step">rate/rate.js ‡</span>
+          <span class="step">rate/mercado.js ‡</span>
+          <span class="step">voto/passe.js</span>
+        </div>
+        <div class="note"><span class="dot"></span><span>† ganha início/parada dinâmicos por <span class="mono">hub_potencial</span>. ‡ sem o bloco de auto-injeção (<span class="mono">chrome.runtime.getURL</span>); rodam direto no mundo principal.</span></div>
+        <div class="note"><span class="dot"></span><span>Loops críticos trocam <span class="mono">setInterval</span> por <span class="mono">__ilHubEvery</span> (rAF alimentado pelo pump do standby): agenda do auto-capture, varredura do sniper (3 s), <span class="mono">avaliar</span> (30 s) e <span class="mono">tick</span> do Passe (60 s).</span></div>
+        <div class="tg" style="margin:12px 0 7px"><span>Fora do bundle</span><span>conflitos com standby ou fora do escopo</span></div>
+        <div class="excluded">
+          <span class="chip r">segundo-plano.js</span>
+          <span class="chip r">captura-oculta.js</span>
+          <span class="chip r">bloco anti-inatividade (injected.js)</span>
+          <span class="chip r">voto/jogo.js</span>
+          <span class="chip r">voto/idlehub.js</span>
+          <span class="chip r">background.js (vira Java)</span>
+          <span class="chip r">popup.html/js</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 3. SCOPE ================= -->
+  <section id="scope">
+    <div class="sec-h">
+      <span class="sec-n">03</span>
+      <h2>O que é global e o que é por tela</h2>
+      <p>o shim some com a fronteira: cada tela lê a visão mesclada (globais + seu bucket) e só altera o que pode</p>
+    </div>
+    <div class="grid2">
+      <div class="card" style="border-color:rgba(78,214,176,.35)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="chip g">GLOBAL</span><b class="small">compartilhado entre 5 telas + Cockpit</b></div>
+        <ul class="clean">
+          <li><b>Auto capturar:</b> <code class="k">enabled</code>, <code class="k">intervalMs</code></li>
+          <li><b>Toggles:</b> <code class="k">hub_potencial</code>, <code class="k">hub_passe_auto</code></li>
+          <li><b>Sniper:</b> <code class="k">rotom_sniper_enabled</code>, <code class="k">rotom_sniper_rules</code>, <code class="k">rotom_sniper_config</code> (broadcast às 5 telas)</li>
+          <li><b>Mercado/catálogo:</b> <code class="k">rotom_market_catalog</code>, <code class="k">rotom_rmt_catalog</code>, <code class="k">rotom_items_names</code>, <code class="k">rotom_items_dynamic</code>, <code class="k">rotom_item_offers</code></li>
+          <li><b>UI/geral:</b> <code class="k">rotom_pix_config</code>, <code class="k">rotom_pending_cockpit_tab</code>, <code class="k">pip_cache_v1</code>, <code class="k">pip_x</code></li>
+        </ul>
+        <div class="note"><span class="dot" style="background:var(--teal)"></span><span>Mudança global → <span class="mono">onChanged</span> em todas as telas e no Cockpit. <span class="mono">totalBought</span> de regra é incrementado atomicamente no <span class="mono">HubStore</span>.</span></div>
+      </div>
+      <div class="card" style="border-color:rgba(155,140,255,.4)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="chip v">POR TELA</span><b class="small">bucket <span class="mono">panes["0".."4"]</span></b></div>
+        <ul class="clean">
+          <li><b>Saldo:</b> <code class="k">rotom_player_gold</code>, <code class="k">rotom_player_orbs</code>, <code class="k">rotom_player_diamonds</code>, <code class="k">rotom_player_vip</code></li>
+          <li><b>Anúncios:</b> <code class="k">rotom_my_listings</code></li>
+          <li><b>Logs do Sniper:</b> <code class="k">rotom_sniper_logs</code></li>
+          <li><b>Passe:</b> <code class="k">passe_ultimo</code>, <code class="k">passe_proxima</code>, <code class="k">passe_status</code></li>
+          <li><b>Auto Hunt/geo:</b> <code class="k">pokeidle-hunt:*</code> no <span class="mono">localStorage</span> do perfil de cada WebView</li>
+        </ul>
+        <div class="note"><span class="dot" style="background:var(--violet)"></span><span>Tela só lê/escreve o próprio bucket. Mudança por tela → <span class="mono">onChanged</span> na tela dona + Cockpit (com o índice; filtrado pelo seletor).</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 4. HUB TAB ================= -->
+  <section id="hubtab">
+    <div class="sec-h">
+      <span class="sec-n">04</span>
+      <h2>Aba “Hub” no drawer — wireframe</h2>
+      <p>nativa, terceira aba ao lado de Telas e Saúde; substitui o popup da extensão</p>
+    </div>
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="screen">
+          <div class="appbar">
+            <div class="ic">☰</div>
+            <div class="ttl">Idle Lune</div>
+            <div class="pill">5 telas · v1.5.0</div>
+          </div>
+          <div class="tabs">
+            <div>Telas</div>
+            <div>Saúde</div>
+            <div class="on">Hub</div>
+          </div>
+          <div class="drawer-body">
+            <div class="hrow">
+              <div class="lbl">
+                <div><b>Auto capturar</b><small>enabled · padrão desligado</small></div>
+                <div class="sw"></div>
+              </div>
+            </div>
+            <div class="hrow">
+              <div class="lbl">
+                <div><b>Intervalo</b><small>intervalMs · 150–5000, passo 50</small></div>
+                <div class="stepper"><span class="sb">−</span><span class="val">800 ms</span><span class="sb">+</span></div>
+              </div>
+            </div>
+            <div class="hrow">
+              <div class="lbl">
+                <div><b>Potencial da evolução final</b><small>hub_potencial · liga/desliga sem recarregar</small></div>
+                <div class="sw on"></div>
+              </div>
+            </div>
+            <div class="hrow">
+              <div class="lbl">
+                <div><b>Resgate do Passe</b><small>hub_passe_auto · status por tela</small></div>
+                <div class="sw"></div>
+              </div>
+              <div class="passe-list">
+                <div class="pl"><b>Tela 1</b><span>Resgatado: Dia 12 · ontem</span></div>
+                <div class="pl"><b>Tela 2</b><span>Nada a resgatar ainda</span></div>
+                <div class="pl"><b>Tela 3</b><span>Modal não carregou (nível 10?)</span></div>
+                <div class="pl"><b>Tela 4</b><span>—</span></div>
+                <div class="pl"><b>Tela 5</b><span>—</span></div>
+              </div>
+            </div>
+            <div class="btn">🛰️ Abrir Cockpit do Rotom Sniper</div>
+            <div class="credit">Auto Hunt e o painel “Onde caçar?” ficam dentro do jogo (UI do PokeIdle Hub).<br>Porte do PokeIdle Hub v1.0.5 · autor joaovitorbogo · porte autorizado</div>
+          </div>
+        </div>
+      </div>
+      <div class="callouts">
+        <div class="callout"><b>Sem Voto automático</b><span>Nenhum toggle de voto IdleHub, nenhuma chave <span class="mono">voto_*</span>, nenhuma notificação de atenção. Fica para uma fase futura.</span><span class="chip r">voto automático — fora por enquanto</span></div>
+        <div class="callout"><b>Liga/desliga na hora</b><span>Java grava no <span class="mono">HubStore</span> e dispara <span class="mono">storage.onChanged</span>: o checkbox do jogo (Auto capturar), o Potencial e o Passe reagem sem recarregar a tela.</span><span class="chip y">HubStore → onChanged</span></div>
+        <div class="callout"><b>Status do Passe por tela</b><span>Lê <span class="mono">passe_ultimo</span>/<span class="mono">passe_proxima</span> de cada bucket. Ao ligar o toggle, zera <span class="mono">passe_proxima</span> de todas as telas.</span><span class="chip v">5 buckets independentes</span></div>
+        <div class="callout"><b>Persistência</b><span>Toggles e intervalo vivem no <span class="mono">hub_storage.json</span>; sobrevivem a reinício do app.</span><span class="chip g">global persistente</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 5. COCKPIT ================= -->
+  <section id="cockpit">
+    <div class="sec-h">
+      <span class="sec-n">05</span>
+      <h2>CockpitActivity — wireframe em paisagem</h2>
+      <p>mesmo HTML/JS da extensão com o shim; ganha seletor de tela e barra nativa</p>
+    </div>
+    <div class="cockpit-frame">
+      <div class="nativebar">
+        <div class="back">←</div>
+        <div class="nt">Cockpit do Rotom Sniper</div>
+        <div class="nx">CockpitActivity · SCREEN_ORIENTATION_SENSOR_LANDSCAPE · imersiva</div>
+      </div>
+      <div class="ck">
+        <div class="ck-top">
+          <div class="ck-brand"><i></i> ROTOM SNIPER</div>
+          <div class="ck-sel"><em>POR TELA</em> Tela 1 — Conta principal</div>
+          <div class="ck-cur">
+            <span class="cc y">Ouro 128.450</span>
+            <span class="cc">Gemas 12</span>
+            <span class="cc g">Diamantes 340</span>
+            <span class="cc g">VIP</span>
+          </div>
+        </div>
+        <div class="ck-body">
+          <div class="ck-col">
+            <div class="ch"><span>Regras de snipe</span><span class="tag g">GLOBAL · vale p/ 5 telas</span></div>
+            <div class="rule"><b>Shiny qualquer — até 50.000 ouro</b><span>ativa · totalBought 4 · compras atômicas</span></div>
+            <div class="rule"><b>P5 qualquer — até 100.000 ouro</b><span>ativa · totalBought 2</span></div>
+            <div class="rule"><b>Nota ≥ 7,0 — até 50.000 ouro</b><span>pausada</span></div>
+            <div class="rule" style="opacity:.65"><b>+ Nova regra</b><span>edição chega às 5 telas via onChanged</span></div>
+            <div class="mockbar w80"></div><div class="mockbar w60"></div>
+          </div>
+          <div class="ck-col">
+            <div class="ch"><span>Mercado / catálogo</span><span class="tag g">GLOBAL</span></div>
+            <div class="mk"><b>Pikachu Shiny</b><span>menor oferta · 45.000</span></div>
+            <div class="mk"><b>Charmander P5</b><span>menor oferta · 88.500</span></div>
+            <div class="mk"><b>Drátini nota 8,1</b><span>menor oferta · 31.200</span></div>
+            <div class="mk"><b>Eevee Shiny</b><span>sem ofertas</span></div>
+            <div class="mockbar w80"></div><div class="mockbar w40"></div>
+            <div class="small muted" style="font-size:10.5px">catálogo e ofertas públicos compartilhados; compras manuais/regras vão para a tela via <span class="mono">tabs.sendMessage</span></div>
+          </div>
+          <div class="ck-col">
+            <div class="ch"><span>Anúncios · logs · Passe</span><span class="tag v">POR TELA</span></div>
+            <div class="log">[Tela 1] comprou Pikachu Shiny · 45.000</div>
+            <div class="log g">[Tela 1] anúncio criado · 2 itens</div>
+            <div class="log">[Tela 1] Passe: Resgatado Dia 12</div>
+            <div class="log">[Tela 1] saldo: 128.450 ouro</div>
+            <div class="mockbar w80"></div><div class="mockbar w60"></div>
+            <div class="small muted" style="font-size:10.5px">trocar o seletor para “Tela 2” relê <span class="mono">panes["1"]</span>: saldo, anúncios, logs e Passe daquela conta.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ck-cap">
+      <span class="chip g">regras/toggles/catálogo = globais</span>
+      <span class="chip v">saldo/anúncios/logs/Passe = da tela selecionada</span>
+      <span class="chip b">WebViewAssetLoader · origem https://appassets.androidplatform.net</span>
+      <span class="chip y">exportar JSON → Downloads (MediaStore) + Toast</span>
+      <span class="chip y">importar JSON → onShowFileChooser</span>
+      <span class="chip">zoom por gesto · ajuste de escala no S20 FE</span>
+    </div>
+  </section>
+
+  <!-- ================= 6. SECURITY ================= -->
+  <section id="sec">
+    <div class="sec-h">
+      <span class="sec-n">06</span>
+      <h2>Segurança, ACL e escopo</h2>
+      <p>a bridge só existe nas WebViews do app, restrita por origem e por papel</p>
+    </div>
+    <div class="grid2">
+      <div class="card" style="padding:6px 6px 2px">
+        <table class="sec">
+          <thead><tr><th>Papel</th><th>Origens permitidas</th><th>Pode</th><th>Não pode</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="chip b">pane</span></td>
+              <td class="mono">https://pokeidle.io</td>
+              <td>ler/escrever globais · ler/escrever <b>só</b> <span class="mono">panes[próprio índice]</span> · <span class="mono">runtime.sendMessage</span> · <span class="mono">sniper.ruleBought</span></td>
+              <td>outro índice · <span class="mono">tabs.*</span> · <span class="mono">saveTextFile</span></td>
+            </tr>
+            <tr>
+              <td><span class="chip y">cockpit</span></td>
+              <td class="mono">https://appassets.androidplatform.net</td>
+              <td>globais · qualquer bucket · <span class="mono">tabs.query/sendMessage</span> · <span class="mono">saveTextFile</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><span class="chip r">iframe 3º</span></td>
+              <td>—</td>
+              <td>nada: objeto não é injetado (origem fora das regras) e <span class="mono">!isMainFrame</span> é rejeitado no Java</td>
+              <td>tudo</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <ul class="clean">
+          <li><b>WebMessageListener</b> (<span class="mono">androidx.webkit</span>): objeto <span class="mono">IdleLuneHub</span> injetado só em frames da origem permitida; Java confere <span class="mono">isMainFrame</span> e <span class="mono">sourceOrigin</span>.</li>
+          <li><b>Whitelist de chaves:</b> <span class="mono">enabled</span>, <span class="mono">intervalMs</span> e prefixos <span class="mono">rotom_</span>, <span class="mono">pip_</span>, <span class="mono">hub_</span>, <span class="mono">passe_</span>. Chave fora da lista é ignorada.</li>
+          <li><b>Fallback</b> (aparelho sem <span class="mono">WEB_MESSAGE_LISTENER</span>): <span class="mono">addJavascriptInterface</span> + token aleatório por carga conhecido só pelo script do frame principal.</li>
+          <li><b>Sem código remoto:</b> bundle fixo nos assets do APK; <span class="mono">getURL</span> não é exposto.</li>
+          <li><b>WebViews:</b> <span class="mono">setAllowFileAccess(false)</span>, mixed content bloqueado, sem popups; Cockpit só via <span class="mono">WebViewAssetLoader</span>.</li>
+          <li><b>Sem voto:</b> nenhuma origem <span class="mono">idlehub.io</span>, nenhuma WebView extra, nenhuma permissão nova.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="small muted" style="margin-bottom:8px">Validação no S20 FE (build privado <span class="mono">br.com.artur.pokeafk</span>, instalação <span class="mono">-r</span>, 5 logins preservados)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="chip">aba Hub: toggles, intervalo, status, persistência</span>
+        <span class="chip">injeção: __pokeidleHunt, __ilHubShim, __rateInjetadoNativamente, __ilHealth, quadros em standby</span>
+        <span class="chip">iframe 3º sem IdleLuneHub</span>
+        <span class="chip">Cockpit: paisagem, regras chegam às 5 telas, seletor sem misturar, export/import</span>
+        <span class="chip">multi-conta: saldos diferentes isolados por tela</span>
+        <span class="chip">Auto capturar on/off + intervalo refletem no jogo</span>
+        <span class="chip">Potencial liga/desliga sem recarregar</span>
+        <span class="chip">Passe: toggle + status por tela</span>
+        <span class="chip">sem FATAL EXCEPTION · bateria/temperatura estáveis</span>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Idle Lune 1.5.0 (versionCode 9) · porte do PokeIdle Hub v1.0.5 (joaovitorbogo) · autorização registrada em THIRD_PARTY_NOTICES.md e DECISIONS.md (D-037)</span>
+    <span>Sem push, tag ou release sem nova autorização explícita (D-034)</span>
+  </footer>
+</div>
+</body>
+</html>
