@@ -4,6 +4,50 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.4.0] — 2026-12-26
+
+### Vigia automático e recuperação
+- Novo vigia (`WatchdogPolicy`) rodando a cada 1 s no drawer: sonda as telas online com
+  `__ilHealth` e considera a tela travada após 3 leituras seguidas sem quadros novos com
+  quadros pendentes; timeout de carga de 45 s; falhas de rede, HTTP 5xx/408/429 e crash do
+  renderer reiniciam a tela com backoff exponencial de 5 s até 120 s.
+- Telas em espera de nova tentativa voltam imediatamente quando a rede retorna
+  (`ConnectivityManager.NetworkCallback`) ou quando o temporizador vence; cada linha mostra
+  o status e os segundos restantes.
+- Crash repetido do renderer (3 em 60 s) entra em backoff em vez de recarregar em loop.
+
+### Modos de desempenho
+- Novo seletor **Desempenho** no menu, com três modos globais persistidos (`perf_mode`):
+  **Econômico** (15 fps na tela ativa, espera a 1 Hz, pump 800 ms), **Equilibrado** (30 fps,
+  2 Hz, 400 ms) e **Desempenho** (60 fps, 3 Hz, 250 ms). O teto de FPS e o ritmo do pump e
+  da espera seguem o modo escolhido; a aba Saúde mostra o teto atual.
+
+### Pausa individual de telas
+- Ícone de pausar/retomar em cada linha da aba Telas. A pausa fica salva (`paused_<i>`),
+  descarrega a WebView e impede pump, sondas e carga até retomar; retomar recarrega a URL
+  configurada da tela.
+
+### Nomes e status por tela
+- Renomear tela (até 24 caracteres; vazio volta para "Tela N") pelo ícone de editar, toque
+  longo na linha ou botão na aba Telas (`name_<i>`).
+- Cada linha mostra o status em tempo real — Online, Carregando, Pausada ou falha com
+  contagem para nova tentativa — com indicador colorido.
+
+### Alertas de saúde
+- Novo toggle **Alertas de saúde** (`health_alerts`, padrão ligado) com canal de notificação
+  `alerts`: avisa aparelho quente (≥ 43,0 °C ou estado térmico severo), carga interrompida
+  (3 checagens seguidas na tomada sem carregar), tela sem resposta e tela que não carrega
+  após 3 tentativas.
+- Aviso "Tela pausada" no lugar do jogo quando a tela ativa está pausada.
+
+### Silenciar tudo
+- Novo toggle **Silenciar tudo** (`mute_all`): silencia o áudio de todas as WebViews,
+  inclusive a tela ativa (a tela em espera já era muda).
+
+### Testes e documentação
+- Testes JVM novos para `PerfMode`, `WatchdogPolicy` e `HealthRules`; textos pt/en
+  atualizados; README, ARCHITECTURE, PRIVACY e DECISIONS atualizados.
+
 ## [1.3.3] — 2026-12-24
 
 ### Interface

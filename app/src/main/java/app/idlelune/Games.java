@@ -26,6 +26,16 @@ public final class Games {
     public static final String KEY_HANDLE_Y = "handle_y";
     /** Modo AFK 24/7: mantem a tela acesa mesmo sem interacao (padrao: ligado). */
     public static final String KEY_AFK_24_7 = "afk_24_7";
+    /** Modo de desempenho global (eco/balanced/performance). */
+    public static final String KEY_PERF_MODE = "perf_mode";
+    /** Mute geral: silencia o audio de todas as telas, inclusive a ativa. */
+    public static final String KEY_MUTE_ALL = "mute_all";
+    /** Alertas locais de saude (temperatura, carga, telas sem resposta). */
+    public static final String KEY_HEALTH_ALERTS = "health_alerts";
+    /** Nome personalizado da tela i (vazio = "Tela N"). */
+    public static final String KEY_NAME_PREFIX = "name_";
+    /** Tela i pausada (nao carrega nem roda ate retomar). */
+    public static final String KEY_PAUSED_PREFIX = "paused_";
 
     public static final int DEFAULT_PANES = 4;
     public static final int MAX_PANES = 8;

@@ -23,8 +23,8 @@ android {
         // 33 = comportamento validado no aparelho de teste (Android 13).
         // Subir para 35/36 exige testar edge-to-edge e restricoes de FGS em Android 15+.
         targetSdk 33
-        versionCode 7
-        versionName '1.3.3'
+        versionCode 8
+        versionName '1.4.0'
     }
 
     signingConfigs {

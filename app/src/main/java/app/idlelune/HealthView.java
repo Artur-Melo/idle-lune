@@ -35,7 +35,7 @@ final class HealthView extends LinearLayout {
         }
     };
 
-    HealthView(Activity a) {
+    HealthView(Activity a, int fpsCap) {
         super(a);
         activity = a;
         setOrientation(VERTICAL);
@@ -71,7 +71,7 @@ final class HealthView extends LinearLayout {
         battV.setText(unknown);
         fpsV.setText(unknown);
         timeV.setText(unknown);
-        fpsS.setText(R.string.health_fps_sub);
+        fpsS.setText(a.getString(R.string.health_fps_sub_cap, fpsCap));
     }
 
     void start(WebView wv) {

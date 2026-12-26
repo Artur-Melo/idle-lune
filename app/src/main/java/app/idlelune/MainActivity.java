@@ -4,17 +4,25 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -25,8 +33,11 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -69,6 +80,15 @@ public class MainActivity extends Activity {
     /** true apenas no APK de validacao (CDP via adb); false no APK final. */
     private static final boolean WEBVIEW_DEBUG = false;
 
+    private static final int ISSUE_NONE = 0;
+    private static final int ISSUE_NETWORK = 1;
+    private static final int ISSUE_HTTP = 2;
+    private static final int ISSUE_STALLED = 3;
+    private static final int ISSUE_UNRESPONSIVE = 4;
+    private static final int ISSUE_CRASHED = 5;
+    private static final int ISSUE_TIMEOUT = 6;
+    private static final long BATTERY_CHECK_MS = 10_000L;
+
     private boolean multiProfileSupported;
     private boolean documentStartSupported;
 
@@ -77,37 +97,86 @@ public class MainActivity extends Activity {
     private int activeIndex;
     /** Modo AFK 24/7: true mantem a tela acesa mesmo sem interacao. */
     private boolean afkKeepAwake = true;
+    private boolean muteAll = false;
+    private boolean healthAlerts = true;
+    private PerfMode perfMode = PerfMode.BALANCED;
     /** Tela realmente exibida no momento (-1 = nenhuma ainda). */
     private int shownIndex = -1;
     /** true entre onStart e onStop (activity visivel). */
     private boolean appVisible = false;
-    private static final long BG_PUMP_MS = 400L;
+    private boolean pumpActive = false;
     private final Handler bgPumpHandler = new Handler(Looper.getMainLooper());
     // Pump nativo: roda sempre (foreground e background). Na tela ativa __ilPump e no-op
     // (standby=false); nas telas em espera ele entrega o loop mesmo se os timers nativos
-    // da pagina estiverem throttlados/congelados pelo Chromium.
+    // da pagina estiverem throttlados/congelados pelo Chromium. O intervalo segue o modo
+    // de desempenho.
     private final Runnable bgPumpRunnable = new Runnable() {
         @Override
         public void run() {
+            if (!pumpActive) return;
             enforceKeepAwakeOff();
-            for (WebView wv : webViews) {
-                evaluate(wv, "window.__ilPump && window.__ilPump()");
+            for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+                if (paneStates.get(i).paused) continue;
+                evaluate(webViews.get(i), "window.__ilPump && window.__ilPump()");
             }
-            bgPumpHandler.postDelayed(this, BG_PUMP_MS);
+            if (!pumpActive) return;
+            bgPumpHandler.postDelayed(this, perfMode.pumpIntervalMs);
         }
     };
+
+    private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+    private final Runnable watchdogTick = new Runnable() {
+        @Override
+        public void run() {
+            watchdogHandler.postDelayed(this, WatchdogPolicy.WATCHDOG_TICK_MS);
+            runWatchdog();
+        }
+    };
+    private AlertCenter alertCenter;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private long lastProbeAt = 0L;
+    private long lastBatteryCheckAt = 0L;
+    private int chargeStallCount = 0;
 
     private FrameLayout webContainer;
     private LinearLayout drawer;
     private ImageView handle;
     private RelativeLayout root;
+    private TextView paneNotice;
+    private ScrollView drawerScroll;
+    private int drawerScrollY = 0;
     private int drawerTab = TAB_SCREENS;
     private HealthView healthView;
+    private final Map<Integer, TextView> drawerStatusViews = new HashMap<>();
+    private final Map<Integer, View> drawerStatusDots = new HashMap<>();
+    private final Map<Integer, ImageView> drawerPauseIcons = new HashMap<>();
 
     private final List<WebView> webViews = new ArrayList<>();
     private final List<String> paneUrls = new ArrayList<>();
+    private final List<PaneRuntime> paneStates = new ArrayList<>();
     /** Regras de origem ja registradas por WebView para o script de standby. */
     private final Map<WebView, Set<String>> installedOriginRules = new HashMap<>();
+
+    /** Estado de execucao de cada tela para o vigia, status e pausa. */
+    private static final class PaneRuntime {
+        PaneStatus status = PaneStatus.LOADING;
+        int issue = ISSUE_NONE;
+        int httpCode = 0;
+        String name = "";
+        boolean paused = false;
+        boolean loadHadError = false;
+        int consecutiveFailures = 0;
+        int stallCount = 0;
+        int lastFrames = -1;
+        boolean probePending = false;
+        long probeSentAt = 0L;
+        long loadStartedAt = 0L;
+        long nextRetryAt = 0L;
+        int generation = 0;
+        int reloadCount = 0;
+        String lastGoodUrl = "";
+        final List<Long> crashTimes = new ArrayList<>();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,6 +188,10 @@ public class MainActivity extends Activity {
         activeIndex = prefs.getInt(Games.KEY_ACTIVE, 0);
         if (activeIndex < 0 || activeIndex >= panes) activeIndex = 0;
         afkKeepAwake = prefs.getBoolean(Games.KEY_AFK_24_7, true);
+        muteAll = prefs.getBoolean(Games.KEY_MUTE_ALL, false);
+        healthAlerts = prefs.getBoolean(Games.KEY_HEALTH_ALERTS, true);
+        perfMode = PerfMode.fromKey(prefs.getString(Games.KEY_PERF_MODE, PerfMode.BALANCED.key));
+        alertCenter = new AlertCenter(this);
 
         multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         documentStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
@@ -152,6 +225,10 @@ public class MainActivity extends Activity {
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
         }
+
+        watchdogHandler.postDelayed(watchdogTick, WatchdogPolicy.WATCHDOG_TICK_MS);
+        registerNetworkWatcher();
+        refreshPaneUi();
     }
 
     /**
@@ -241,6 +318,123 @@ public class MainActivity extends Activity {
         rebuildDrawer();
     }
 
+    /** Mute geral: aplica o estado de audio em todas as WebViews na hora. */
+    private void setMuteAll(boolean enabled) {
+        muteAll = enabled;
+        prefs.edit().putBoolean(Games.KEY_MUTE_ALL, enabled).apply();
+        for (WebView wv : webViews) {
+            evaluate(wv, "window.__ilMute && window.__ilMute(" + enabled + ")");
+        }
+        rebuildDrawer();
+    }
+
+    private void setHealthAlerts(boolean enabled) {
+        healthAlerts = enabled;
+        prefs.edit().putBoolean(Games.KEY_HEALTH_ALERTS, enabled).apply();
+        if (enabled) lastBatteryCheckAt = 0L;
+        rebuildDrawer();
+    }
+
+    /** Modo de desempenho: reconfigura fps/passo das paginas e o intervalo do pump. */
+    private void setPerfMode(PerfMode mode) {
+        if (mode == null) return;
+        if (mode == perfMode) {
+            rebuildDrawer();
+            return;
+        }
+        perfMode = mode;
+        prefs.edit().putString(Games.KEY_PERF_MODE, mode.key).apply();
+        String cfg = "window.__ilConfig && window.__ilConfig({fps:" + mode.activeFps
+                + ",stepMs:" + mode.standbyStepMs + "})";
+        for (WebView wv : webViews) {
+            evaluate(wv, cfg);
+        }
+        if (pumpActive) {
+            bgPumpHandler.removeCallbacks(bgPumpRunnable);
+            bgPumpHandler.postDelayed(bgPumpRunnable, mode.pumpIntervalMs);
+        }
+        rebuildDrawer();
+    }
+
+    private String displayName(int idx) {
+        String fallback = getString(R.string.pane_label, idx + 1);
+        String saved = prefs.getString(Games.KEY_NAME_PREFIX + idx, "");
+        if (saved == null) return fallback;
+        saved = saved.trim();
+        return saved.isEmpty() ? fallback : saved;
+    }
+
+    private void showRenameDialog(int idx) {
+        if (idx < 0 || idx >= panes) return;
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new InputFilter.LengthFilter(24)});
+        String saved = prefs.getString(Games.KEY_NAME_PREFIX + idx, "");
+        if (saved != null) input.setText(saved.trim());
+        input.setSelection(input.getText().length());
+        input.setHint(getString(R.string.rename_hint, getString(R.string.pane_label, idx + 1)));
+        FrameLayout wrap = new FrameLayout(this);
+        int padH = dp(20);
+        wrap.setPadding(padH, dp(8), padH, 0);
+        wrap.addView(input, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.rename_title))
+                .setView(wrap)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    String raw = input.getText() == null ? "" : input.getText().toString().trim();
+                    if (raw.length() > 24) raw = raw.substring(0, 24).trim();
+                    SharedPreferences.Editor ed = prefs.edit();
+                    if (raw.isEmpty()) {
+                        ed.remove(Games.KEY_NAME_PREFIX + idx);
+                    } else {
+                        ed.putString(Games.KEY_NAME_PREFIX + idx, raw);
+                    }
+                    ed.apply();
+                    if (idx < paneStates.size()) {
+                        paneStates.get(idx).name = raw.isEmpty()
+                                ? getString(R.string.pane_label, idx + 1) : raw;
+                    }
+                    rebuildDrawer();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Pausa/retoma uma tela: pausada nao carrega, nao recebe pump nem sondagens. */
+    private void togglePanePaused(int idx) {
+        if (idx < 0 || idx >= paneStates.size() || idx >= webViews.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        boolean pause = !st.paused;
+        st.paused = pause;
+        prefs.edit().putBoolean(Games.KEY_PAUSED_PREFIX + idx, pause).apply();
+        st.generation++;
+        st.issue = ISSUE_NONE;
+        st.httpCode = 0;
+        st.loadHadError = false;
+        st.consecutiveFailures = 0;
+        st.stallCount = 0;
+        st.lastFrames = -1;
+        st.probePending = false;
+        st.probeSentAt = 0L;
+        st.loadStartedAt = 0L;
+        st.nextRetryAt = 0L;
+        st.crashTimes.clear();
+        if (pause) {
+            st.status = PaneStatus.PAUSED;
+            try {
+                webViews.get(idx).stopLoading();
+            } catch (Exception ignored) {
+            }
+            applyPaneState(idx);
+        } else {
+            st.status = PaneStatus.LOADING;
+            loadPane(idx, retryUrl(idx), true);
+        }
+        refreshPaneUi();
+    }
+
     private void loadPaneUrls() {
         paneUrls.clear();
         for (int i = 0; i < panes; i++) {
@@ -259,6 +453,22 @@ public class MainActivity extends Activity {
         webContainer.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(webContainer);
+
+        // Aviso central quando a tela ativa esta pausada ou aguardando nova tentativa.
+        paneNotice = Ui.text(this, "", 12.5f, Ui.TEXT, true);
+        paneNotice.setGravity(Gravity.CENTER);
+        paneNotice.setPadding(dp(14), dp(10), dp(14), dp(10));
+        paneNotice.setBackground(Ui.solid(this, 0xE60B1220, 12f, 1f, Ui.PANEL_STROKE));
+        paneNotice.setElevation(dp(6));
+        paneNotice.setClickable(false);
+        paneNotice.setFocusable(false);
+        paneNotice.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams noticeLp = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noticeLp.addRule(RelativeLayout.CENTER_IN_PARENT);
+        noticeLp.leftMargin = dp(24);
+        noticeLp.rightMargin = dp(24);
+        root.addView(paneNotice, noticeLp);
 
         // Alca flutuante (abre/fecha o drawer; arrastavel na vertical). Tema Painel Noturno.
         handle = new ImageView(this);
@@ -348,11 +558,16 @@ public class MainActivity extends Activity {
     }
 
     private void rebuildDrawer() {
+        if (drawerScroll != null) drawerScrollY = drawerScroll.getScrollY();
         if (healthView != null) healthView.stop();
         healthView = null;
+        drawerStatusViews.clear();
+        drawerStatusDots.clear();
+        drawerPauseIcons.clear();
         drawer.removeAllViews();
 
         ScrollView scroll = new ScrollView(this);
+        drawerScroll = scroll;
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout content = new LinearLayout(this);
@@ -425,13 +640,34 @@ public class MainActivity extends Activity {
         tlp.topMargin = dp(14);
         content.addView(tabs, tlp);
 
-        LinearLayout.LayoutParams afkLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams globalLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        afkLp.topMargin = dp(10);
-        content.addView(buildAfkToggle(), afkLp);
+        globalLp.topMargin = dp(10);
+        content.addView(buildToggleRow(getString(R.string.afk_title),
+                getString(R.string.afk_sub_on), getString(R.string.afk_sub_off),
+                getString(R.string.afk_desc_on), getString(R.string.afk_desc_off),
+                afkKeepAwake, () -> setAfkKeepAwake(!afkKeepAwake)), globalLp);
+        LinearLayout.LayoutParams muteLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        muteLp.topMargin = dp(8);
+        content.addView(buildToggleRow(getString(R.string.mute_title),
+                getString(R.string.mute_sub_on), getString(R.string.mute_sub_off),
+                getString(R.string.mute_desc_on), getString(R.string.mute_desc_off),
+                muteAll, () -> setMuteAll(!muteAll)), muteLp);
+        LinearLayout.LayoutParams perfLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        perfLp.topMargin = dp(12);
+        content.addView(buildPerfSelector(), perfLp);
 
         if (drawerTab == TAB_HEALTH) {
-            healthView = new HealthView(this);
+            LinearLayout.LayoutParams alertLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            alertLp.topMargin = dp(10);
+            content.addView(buildToggleRow(getString(R.string.alerts_title),
+                    getString(R.string.alerts_sub_on), getString(R.string.alerts_sub_off),
+                    getString(R.string.alerts_desc_on), getString(R.string.alerts_desc_off),
+                    healthAlerts, () -> setHealthAlerts(!healthAlerts)), alertLp);
+            healthView = new HealthView(this, perfMode.activeFps);
             content.addView(healthView, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
@@ -461,16 +697,24 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         content.requestLayout();
+        final int restoreY = drawerScrollY;
+        scroll.post(() -> {
+            View child = scroll.getChildAt(0);
+            int max = child == null ? 0 : Math.max(0, child.getHeight() - scroll.getHeight());
+            scroll.scrollTo(0, Math.min(restoreY, max));
+        });
         if (drawerTab == TAB_HEALTH && isDrawerOpen()) {
             int idx = shownIndex >= 0 ? shownIndex : activeIndex;
             WebView wv = (idx >= 0 && idx < webViews.size()) ? webViews.get(idx) : null;
             healthView.start(wv);
         }
+        refreshPaneUi();
     }
 
-    /** Botao toggle global do modo AFK 24/7 (tela sempre acesa mesmo sem interacao). */
-    private LinearLayout buildAfkToggle() {
-        boolean on = afkKeepAwake;
+    /** Linha global com titulo, subtitulo e switch em pilula (AFK, mute, alertas). */
+    private LinearLayout buildToggleRow(String titleText, String subOn, String subOff,
+                                        String descOn, String descOff, boolean on,
+                                        Runnable onToggle) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -483,22 +727,18 @@ public class MainActivity extends Activity {
         row.setBackground(Ui.ripple(bg));
         row.setClickable(true);
         row.setFocusable(true);
-        row.setContentDescription(getString(on ? R.string.afk_desc_on : R.string.afk_desc_off));
-        row.setOnClickListener(v -> setAfkKeepAwake(!afkKeepAwake));
+        row.setContentDescription(on ? descOn : descOff);
+        row.setOnClickListener(v -> onToggle.run());
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.text(this, getString(R.string.afk_title), 13.5f,
-                on ? Ui.TITLE : Ui.TEXT, true);
+        TextView title = Ui.text(this, titleText, 13.5f, on ? Ui.TITLE : Ui.TEXT, true);
         texts.addView(title);
-        TextView sub = Ui.text(this, getString(on ? R.string.afk_sub_on : R.string.afk_sub_off),
-                10f, on ? Ui.GREEN_FG : Ui.TEXT2, false);
+        TextView sub = Ui.text(this, on ? subOn : subOff, 10f, on ? Ui.GREEN_FG : Ui.TEXT2, false);
         sub.setPadding(0, dp(3), 0, 0);
         texts.addView(sub);
         row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Switch em formato de pilha: trilho retangular com cantos de raio = metade da altura
-        // (Ui.oval virava elipse esticada) e polegar circular com folga nas bordas.
         FrameLayout track = new FrameLayout(this);
         track.setBackground(on
                 ? Ui.solid(this, Ui.GREEN, 12f, 1f, 0xFF2BBF86)
@@ -514,6 +754,61 @@ public class MainActivity extends Activity {
         tlp.leftMargin = dp(10);
         row.addView(track, tlp);
         return row;
+    }
+
+    /** Seletor de modo de desempenho (Economico / Equilibrado / Desempenho). */
+    private LinearLayout buildPerfSelector() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView section = Ui.text(this, getString(R.string.perf_section), 10.5f, Ui.LABEL, true);
+        section.setLetterSpacing(0.12f);
+        section.setPadding(dp(2), 0, 0, dp(7));
+        box.addView(section);
+
+        PerfMode[] modes = {PerfMode.ECO, PerfMode.BALANCED, PerfMode.PERFORMANCE};
+        int[] labels = {R.string.perf_eco, R.string.perf_balanced, R.string.perf_perf};
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setContentDescription(getString(R.string.perf_desc, getString(perfModeLabelRes())));
+        for (int i = 0; i < modes.length; i++) {
+            final PerfMode mode = modes[i];
+            boolean sel = mode == perfMode;
+            TextView b = Ui.text(this, getString(labels[i]), 11f, sel ? Color.WHITE : Ui.TEXT2, sel);
+            b.setGravity(Gravity.CENTER);
+            b.setSingleLine(true);
+            b.setClickable(true);
+            b.setFocusable(true);
+            b.setMinHeight(dp(40));
+            b.setBackground(Ui.ripple(sel
+                    ? Ui.gradient(this, new int[]{0xFF5B8CFF, 0xFF7C5CFF},
+                            GradientDrawable.Orientation.LEFT_RIGHT, 10f, 0, 0)
+                    : Ui.solid(this, 0x0CFFFFFF, 10f, 1f, 0x14FFFFFF)));
+            b.setOnClickListener(v -> setPerfMode(mode));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            blp.setMargins(dp(2), 0, dp(2), 0);
+            row.addView(b, blp);
+        }
+        box.addView(row);
+        TextView desc = Ui.text(this, getString(perfModeDescRes()), 9.5f, Ui.TEXT2, false);
+        desc.setPadding(dp(2), dp(6), 0, 0);
+        box.addView(desc);
+        return box;
+    }
+
+    private int perfModeLabelRes() {
+        switch (perfMode) {
+            case ECO: return R.string.perf_eco;
+            case PERFORMANCE: return R.string.perf_perf;
+            default: return R.string.perf_balanced;
+        }
+    }
+
+    private int perfModeDescRes() {
+        switch (perfMode) {
+            case ECO: return R.string.perf_eco_desc;
+            case PERFORMANCE: return R.string.perf_perf_desc;
+            default: return R.string.perf_balanced_desc;
+        }
     }
 
     private String gamesSummary() {
@@ -599,6 +894,13 @@ public class MainActivity extends Activity {
         }
 
         content.addView(sectionLabel(getString(R.string.section_actions)));
+        TextView rename = actionButton(getString(R.string.btn_rename), R.drawable.ic_edit, 13f);
+        rename.setOnClickListener(v -> showRenameDialog(activeIndex));
+        LinearLayout.LayoutParams renameLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        renameLp.bottomMargin = dp(8);
+        content.addView(rename, renameLp);
+
         TextView same = actionButton(getString(R.string.btn_same_all), R.drawable.ic_same_all, 13f);
         same.setOnClickListener(v -> confirmApplySameGameToAll());
         LinearLayout.LayoutParams sameLp = new LinearLayout.LayoutParams(
@@ -636,11 +938,11 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout screenRow(int idx, boolean active, String url) {
+        PaneRuntime st = idx < paneStates.size() ? paneStates.get(idx) : null;
+        String display = displayName(idx);
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(48));
-        row.setPadding(dp(10), 0, dp(10), 0);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(10), dp(7), dp(8), dp(7));
         GradientDrawable bg = active
                 ? Ui.gradient(this, new int[]{0x4D5B8CFF, 0x1A7C5CFF},
                         GradientDrawable.Orientation.LEFT_RIGHT, 14f, 1f, 0x8C84A4FF)
@@ -648,57 +950,104 @@ public class MainActivity extends Activity {
         row.setBackground(Ui.ripple(bg));
         row.setClickable(true);
         row.setFocusable(true);
-        row.setContentDescription(getString(active ? R.string.active_label : R.string.pane_label, idx + 1));
+        row.setContentDescription(active ? getString(R.string.pane_desc_active, display) : display);
         row.setOnClickListener(v -> {
             showPane(idx);
             setDrawerOpen(false);
         });
+        row.setOnLongClickListener(v -> {
+            showRenameDialog(idx);
+            return true;
+        });
 
-        TextView num = Ui.text(this, String.valueOf(idx + 1), 12.5f, active ? Color.WHITE : 0xFFC7D2FE, true);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView num = Ui.text(this, String.valueOf(idx + 1), 12f, active ? Color.WHITE : 0xFFC7D2FE, true);
         num.setGravity(Gravity.CENTER);
         num.setBackground(active
                 ? Ui.gradient(this, new int[]{0xFF5B8CFF, 0xFF7C5CFF},
                         GradientDrawable.Orientation.TL_BR, 9f, 0, 0)
                 : Ui.solid(this, 0x14FFFFFF, 9f, 0, 0));
-        row.addView(num, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        top.addView(num, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
-        TextView name = Ui.text(this, getString(R.string.pane_label, idx + 1), 14.5f, Ui.TITLE, true);
+        TextView name = Ui.text(this, display, 14f, Ui.TITLE, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.leftMargin = dp(10);
-        row.addView(name, nlp);
-        row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nlp.leftMargin = dp(8);
+        top.addView(name, nlp);
 
-        TextView tag = Ui.text(this, gameLabelForUrl(url), 10f, tagFg(url), true);
+        ImageView edit = rowIconButton(R.drawable.ic_edit, Ui.TEXT2,
+                getString(R.string.desc_edit_pane, display), v -> showRenameDialog(idx));
+        top.addView(edit, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        boolean paused = st != null && st.paused;
+        ImageView pause = rowIconButton(paused ? R.drawable.ic_play : R.drawable.ic_pause,
+                paused ? Ui.GREEN_FG : Ui.TEXT2,
+                getString(paused ? R.string.desc_resume_pane : R.string.desc_pause_pane, display),
+                v -> togglePanePaused(idx));
+        pause.setTag(paused);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        plp.leftMargin = dp(4);
+        top.addView(pause, plp);
+        if (st != null) drawerPauseIcons.put(idx, pause);
+        row.addView(top);
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(6);
+        blp.leftMargin = dp(34);
+
+        TextView tag = Ui.text(this, gameLabelForUrl(url), 9.5f, tagFg(url), true);
         tag.setPadding(dp(8), dp(3), dp(8), dp(3));
         tag.setBackground(Ui.solid(this, tagBg(url), 100f, 0, 0));
         tag.setSingleLine(true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = dp(6);
-        row.addView(tag, tlp);
+        bottom.addView(tag, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        if (active) {
-            TextView ativa = Ui.text(this, getString(R.string.badge_active), 8.5f, Ui.GREEN_FG, true);
-            ativa.setLetterSpacing(0.06f);
-            ativa.setPadding(dp(6), dp(3), dp(6), dp(3));
-            ativa.setBackground(Ui.solid(this, Ui.GREEN_BG, 7f, 0, 0));
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            alp.leftMargin = dp(6);
-            row.addView(ativa, alp);
-        } else {
-            View dot = new View(this);
-            dot.setBackground(Ui.oval(this, Ui.GREEN, 0, 0));
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(7), dp(7));
-            dlp.leftMargin = dp(8);
-            row.addView(dot, dlp);
+        View dot = new View(this);
+        dot.setBackground(Ui.oval(this, Ui.TEXT2, 0, 0));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dlp.leftMargin = dp(8);
+        bottom.addView(dot, dlp);
+
+        TextView status = Ui.text(this, "", 10f, Ui.TEXT2, false);
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        slp.leftMargin = dp(5);
+        bottom.addView(status, slp);
+        row.addView(bottom, blp);
+
+        if (st != null) {
+            drawerStatusDots.put(idx, dot);
+            drawerStatusViews.put(idx, status);
         }
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.bottomMargin = dp(6);
         row.setLayoutParams(rlp);
         return row;
+    }
+
+    private ImageView rowIconButton(int res, int tint, String desc, View.OnClickListener click) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(res);
+        iv.setColorFilter(tint);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setPadding(dp(7), dp(7), dp(7), dp(7));
+        iv.setBackground(Ui.ripple(Ui.solid(this, 0x0DFFFFFF, 9f, 1f, 0x14FFFFFF)));
+        iv.setClickable(true);
+        iv.setFocusable(true);
+        iv.setContentDescription(desc);
+        iv.setOnClickListener(click);
+        return iv;
     }
 
     private static int tagBg(String url) {
@@ -790,14 +1139,36 @@ public class MainActivity extends Activity {
             webContainer.removeView(wv);
             try { wv.destroy(); } catch (Exception ignored) {}
         }
-        // Cria as WebViews que faltam.
+        // Remove estados excedentes.
+        while (paneStates.size() > target) {
+            int last = paneStates.size() - 1;
+            paneStates.remove(last);
+            drawerStatusViews.remove(last);
+            drawerStatusDots.remove(last);
+            drawerPauseIcons.remove(last);
+        }
+        // Cria as WebViews que faltam (sem carregar ainda) e o estado de cada tela.
+        List<Integer> created = new ArrayList<>();
         while (webViews.size() < target) {
             int idx = webViews.size();
             WebView wv = createWebView(idx);
             webViews.add(wv);
             webContainer.addView(wv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            PaneRuntime st = new PaneRuntime();
+            st.name = displayName(idx);
+            st.paused = prefs.getBoolean(Games.KEY_PAUSED_PREFIX + idx, false);
+            st.status = st.paused ? PaneStatus.PAUSED : PaneStatus.LOADING;
+            paneStates.add(st);
+            created.add(idx);
         }
+        // Carrega apenas as telas novas que nao estao pausadas.
+        for (int idx : created) {
+            if (!paneStates.get(idx).paused) {
+                loadPane(idx, retryUrl(idx), true);
+            }
+        }
+        refreshPaneUi();
     }
 
     @SuppressLint("RequiresFeature")
@@ -818,9 +1189,6 @@ public class MainActivity extends Activity {
             }
         }
 
-        String url = index < paneUrls.size() ? paneUrls.get(index) : Games.URL_DEFAULT;
-        if (url == null || url.isEmpty()) url = Games.URL_DEFAULT;
-
         // Endurecimento da WebView: sem acesso a arquivos/content, sem mixed content,
         // sem janelas/popups automaticos e com Safe Browsing.
         WebSettings s = wv.getSettings();
@@ -840,12 +1208,7 @@ public class MainActivity extends Activity {
 
         wv.setWebViewClient(new IdleLuneWebViewClient());
         wv.setWebChromeClient(new WebChromeClient());
-
-        // Script de quadros/espera antes de qualquer script da pagina (apenas nas origens
-        // do catalogo e do site configurado nesta tela).
-        installStandbyScript(wv, url);
-
-        wv.loadUrl(url);
+        wv.setBackgroundColor(Color.BLACK);
         wv.setVisibility(View.GONE);
         return wv;
     }
@@ -889,46 +1252,99 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Mostra a tela index: pausa a anterior (standby) e acorda a nova. */
+    /** Mostra a tela index: poe a anterior em espera e aplica o estado na nova. */
     private void showPane(int index) {
         if (index < 0 || index >= webViews.size()) return;
         if (index == shownIndex) return;
 
-        if (shownIndex >= 0 && shownIndex < webViews.size()) {
-            WebView prev = webViews.get(shownIndex);
-            evaluate(prev, "window.__ilStandby && window.__ilStandby(true)");
-            prev.setVisibility(View.GONE);
+        int prev = shownIndex;
+        if (prev >= 0 && prev < webViews.size()) {
+            webViews.get(prev).setVisibility(View.GONE);
         }
 
         WebView next = webViews.get(index);
         next.setVisibility(View.VISIBLE);
         next.requestFocus();
-        // So acorda se o app esta visivel; senao a tela entra em espera.
-        evaluate(next, "window.__ilStandby && window.__ilStandby(" + (appVisible ? "false" : "true") + ")");
 
         shownIndex = index;
         activeIndex = index;
         prefs.edit().putInt(Games.KEY_ACTIVE, activeIndex).apply();
+        if (prev >= 0 && prev < webViews.size()) applyPaneState(prev);
+        applyPaneState(index);
         rebuildDrawer();
     }
 
     private void evaluate(WebView wv, String script) {
+        evaluate(wv, script, null);
+    }
+
+    private void evaluate(WebView wv, String script, ValueCallback<String> callback) {
         if (wv == null) return;
         try {
-            wv.evaluateJavascript(script, null);
+            wv.evaluateJavascript(script, callback);
         } catch (Exception ignored) {
         }
     }
 
-    private void reloadActive() {
-        if (activeIndex >= 0 && activeIndex < webViews.size()) {
-            webViews.get(activeIndex).reload();
+    /** Aplica config de desempenho, mute, espera/frente e pausa na WebView da tela. */
+    private void applyPaneState(int idx) {
+        if (idx < 0 || idx >= webViews.size() || idx >= paneStates.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        boolean front = idx == shownIndex && appVisible;
+        String js = "window.__ilConfig && window.__ilConfig({fps:" + perfMode.activeFps
+                + ",stepMs:" + perfMode.standbyStepMs + "});"
+                + "window.__ilMute && window.__ilMute(" + muteAll + ");"
+                + "window.__ilStandby && window.__ilStandby(" + (!front) + ");"
+                + "window.__ilPause && window.__ilPause(" + st.paused + ");";
+        evaluate(webViews.get(idx), js);
+    }
+
+    /** URL configurada (ou padrao) da tela, normalizada. */
+    private String retryUrl(int idx) {
+        String url = (idx >= 0 && idx < paneUrls.size()) ? paneUrls.get(idx) : Games.URL_DEFAULT;
+        return Games.normalizeUrl(url);
+    }
+
+    /** URL https canonica permitida nesta tela, ou null. */
+    private String allowedUrlForPane(int idx, String rawUrl) {
+        String canonical = Games.canonicalizeHttps(rawUrl);
+        if (canonical == null) return null;
+        if (!Games.isAllowedInAppHost(Games.hostOf(canonical), retryUrl(idx))) return null;
+        return canonical;
+    }
+
+    /** URL para recarregar/tentar de novo: pagina atual valida, ultima boa ou configurada. */
+    private String reloadUrlFor(int idx) {
+        if (idx >= 0 && idx < webViews.size()) {
+            String c = allowedUrlForPane(idx, webViews.get(idx).getUrl());
+            if (c != null) return c;
         }
+        if (idx >= 0 && idx < paneStates.size()) {
+            String c = allowedUrlForPane(idx, paneStates.get(idx).lastGoodUrl);
+            if (c != null) return c;
+        }
+        return retryUrl(idx);
+    }
+
+    private void reloadActive() {
+        int idx = activeIndex;
+        if (idx < 0 || idx >= webViews.size() || idx >= paneStates.size()) return;
+        if (paneStates.get(idx).paused) {
+            Toast.makeText(this, R.string.pane_paused_reload, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        loadPane(idx, reloadUrlFor(idx), true);
     }
 
     private void reloadAll() {
-        for (WebView wv : webViews) {
-            wv.reload();
+        int reloaded = 0;
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            if (paneStates.get(i).paused) continue;
+            loadPane(i, reloadUrlFor(i), true);
+            reloaded++;
+        }
+        if (reloaded == 0) {
+            Toast.makeText(this, R.string.all_panes_paused, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -957,20 +1373,24 @@ public class MainActivity extends Activity {
         wrap.setPadding(padH, dp(8), padH, 0);
         wrap.addView(input, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.custom_url_title))
                 .setView(wrap)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    String raw = input.getText() == null ? "" : input.getText().toString();
-                    String canonical = Games.canonicalizeHttps(raw);
-                    if (canonical == null) {
-                        Toast.makeText(this, R.string.custom_url_invalid, Toast.LENGTH_LONG).show();
-                    } else {
-                        setUrlForActive(canonical);
-                    }
-                })
+                .setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String raw = input.getText() == null ? "" : input.getText().toString();
+            String canonical = Games.canonicalizeHttps(raw);
+            if (canonical == null) {
+                String msg = getString(R.string.custom_url_invalid);
+                input.setError(msg);
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            } else {
+                setUrlForActive(canonical);
+                dialog.dismiss();
+            }
+        });
     }
 
     private void setUrlForActive(String url) {
@@ -979,10 +1399,12 @@ public class MainActivity extends Activity {
         if (activeIndex < 0 || activeIndex >= paneUrls.size()) return;
         paneUrls.set(activeIndex, canonical);
         prefs.edit().putString(Games.KEY_URL_PREFIX + activeIndex, canonical).apply();
-        if (activeIndex < webViews.size()) {
-            WebView wv = webViews.get(activeIndex);
-            installStandbyScript(wv, canonical);
-            wv.loadUrl(canonical);
+        if (activeIndex < paneStates.size()) {
+            PaneRuntime st = paneStates.get(activeIndex);
+            st.lastGoodUrl = "";
+            if (!st.paused && activeIndex < webViews.size()) {
+                loadPane(activeIndex, canonical, true);
+            }
         }
         rebuildDrawer();
     }
@@ -1008,11 +1430,12 @@ public class MainActivity extends Activity {
         for (int i = 0; i < panes; i++) {
             paneUrls.set(i, url);
             ed.putString(Games.KEY_URL_PREFIX + i, url);
+            if (i < paneStates.size()) paneStates.get(i).lastGoodUrl = "";
         }
         ed.apply();
-        for (int i = 0; i < webViews.size(); i++) {
-            installStandbyScript(webViews.get(i), url);
-            webViews.get(i).loadUrl(url);
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            if (paneStates.get(i).paused) continue;
+            loadPane(i, url, true);
         }
         rebuildDrawer();
         Toast.makeText(this, R.string.same_all_applied, Toast.LENGTH_SHORT).show();
@@ -1023,6 +1446,7 @@ public class MainActivity extends Activity {
         panes = target;
         prefs.edit().putInt(Games.KEY_PANES, panes).apply();
         boolean activeRemoved = activeIndex >= panes;
+        if (shownIndex >= panes) shownIndex = -1;
         ensurePanes(panes);
         if (activeRemoved) {
             activeIndex = panes - 1;
@@ -1031,6 +1455,372 @@ public class MainActivity extends Activity {
         }
         showPane(activeIndex);
         rebuildDrawer();
+    }
+
+    /* ---------------- vigia, carregamento e alertas ---------------- */
+
+    /** Carrega (ou recarrega) a tela idx. Pausadas nunca carregam. */
+    private void loadPane(int idx, String url, boolean resetFailures) {
+        if (idx < 0 || idx >= webViews.size() || idx >= paneStates.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        if (st.paused) return;
+        String target = Games.canonicalizeHttps(url);
+        if (target == null) target = retryUrl(idx);
+        st.generation++;
+        st.status = PaneStatus.LOADING;
+        st.issue = ISSUE_NONE;
+        st.httpCode = 0;
+        st.loadHadError = false;
+        st.lastFrames = -1;
+        st.stallCount = 0;
+        st.probePending = false;
+        st.probeSentAt = 0L;
+        st.loadStartedAt = SystemClock.elapsedRealtime();
+        st.nextRetryAt = 0L;
+        if (resetFailures) st.consecutiveFailures = 0;
+        WebView wv = webViews.get(idx);
+        installStandbyScript(wv, target);
+        wv.loadUrl(target);
+        refreshPaneUi();
+    }
+
+    private void markPaneOnline(int idx, String url) {
+        if (idx < 0 || idx >= paneStates.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        if (st.paused) return;
+        st.status = PaneStatus.ONLINE;
+        st.issue = ISSUE_NONE;
+        st.httpCode = 0;
+        st.loadHadError = false;
+        st.consecutiveFailures = 0;
+        st.stallCount = 0;
+        st.lastFrames = -1;
+        st.probePending = false;
+        st.probeSentAt = 0L;
+        st.loadStartedAt = 0L;
+        st.nextRetryAt = 0L;
+        String good = allowedUrlForPane(idx, url);
+        if (good != null) st.lastGoodUrl = good;
+        refreshPaneUi();
+    }
+
+    /** Registra uma falha e agenda nova tentativa com backoff exponencial. */
+    private void handlePaneFailure(int idx, int issue, int code) {
+        if (idx < 0 || idx >= paneStates.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        if (st.paused) return;
+        st.issue = issue;
+        st.httpCode = code;
+        st.consecutiveFailures++;
+        st.stallCount = 0;
+        st.lastFrames = -1;
+        st.probePending = false;
+        st.probeSentAt = 0L;
+        st.loadStartedAt = 0L;
+        long now = SystemClock.elapsedRealtime();
+        st.nextRetryAt = now + WatchdogPolicy.retryDelayMs(st.consecutiveFailures);
+        st.status = PaneStatus.RETRY_WAIT;
+        st.reloadCount++;
+        if (healthAlerts && alertCenter != null) {
+            String name = displayName(idx);
+            if (issue == ISSUE_STALLED || issue == ISSUE_UNRESPONSIVE
+                    || issue == ISSUE_TIMEOUT || issue == ISSUE_CRASHED) {
+                alertCenter.notifyPaneUnresponsive(idx, name);
+            } else if (st.consecutiveFailures >= 3) {
+                alertCenter.notifyPaneLoadFailed(name);
+            }
+        }
+        refreshPaneUi();
+    }
+
+    private void probeAllPanes(long now) {
+        if (!documentStartSupported) return;
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            PaneRuntime st = paneStates.get(i);
+            if (st.paused || st.status != PaneStatus.ONLINE || st.probePending) continue;
+            st.probePending = true;
+            st.probeSentAt = now;
+            final int idx = i;
+            final int gen = st.generation;
+            evaluate(webViews.get(i), "(window.__ilHealth ? window.__ilHealth() : '')",
+                    raw -> onHealthResult(idx, gen, raw));
+        }
+    }
+
+    private void onHealthResult(int idx, int generation, String raw) {
+        if (idx < 0 || idx >= paneStates.size()) return;
+        PaneRuntime st = paneStates.get(idx);
+        if (st.generation != generation || st.paused || st.status != PaneStatus.ONLINE) return;
+        int[] health = parseHealth(raw);
+        st.probePending = false;
+        st.probeSentAt = 0L;
+        // Sonda respondida sem script de espera (recurso indisponivel na pagina): nao ha
+        // como medir travamento; o timeout de carga e a recuperacao de crash continuam.
+        if (health == null) return;
+        int frames = health[0];
+        int pending = health[1];
+        int prev = st.lastFrames;
+        st.stallCount = WatchdogPolicy.nextStallCount(prev, frames, pending, st.stallCount);
+        st.lastFrames = frames;
+        if (WatchdogPolicy.isStalled(st.stallCount)) {
+            handlePaneFailure(idx, ISSUE_STALLED, 0);
+        }
+    }
+
+    /** Le a string devolvida por __ilHealth ("frames,pending,standby,paused,muted"). */
+    static int[] parseHealth(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        if (s.isEmpty() || "null".equals(s) || "undefined".equals(s)) return null;
+        String[] parts = s.split(",", -1);
+        if (parts.length < 5) return null;
+        int[] out = new int[5];
+        try {
+            for (int i = 0; i < 5; i++) out[i] = Integer.parseInt(parts[i].trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return out;
+    }
+
+    private void runWatchdog() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastBatteryCheckAt == 0L || now - lastBatteryCheckAt >= BATTERY_CHECK_MS) {
+            lastBatteryCheckAt = now;
+            checkHealthAlerts();
+        }
+        boolean probeDue = now - lastProbeAt >= WatchdogPolicy.PROBE_INTERVAL_MS;
+        if (probeDue) lastProbeAt = now;
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            PaneRuntime st = paneStates.get(i);
+            if (st.paused) {
+                if (st.status != PaneStatus.PAUSED) {
+                    st.status = PaneStatus.PAUSED;
+                    st.probePending = false;
+                }
+                continue;
+            }
+            switch (st.status) {
+                case ONLINE:
+                    if (st.probePending
+                            && now - st.probeSentAt >= WatchdogPolicy.PROBE_TIMEOUT_MS) {
+                        handlePaneFailure(i, ISSUE_UNRESPONSIVE, 0);
+                    }
+                    break;
+                case LOADING:
+                    if (WatchdogPolicy.isLoadTimedOut(now, st.loadStartedAt)) {
+                        handlePaneFailure(i, ISSUE_TIMEOUT, 0);
+                    }
+                    break;
+                case RETRY_WAIT:
+                    if (st.nextRetryAt > 0L && now >= st.nextRetryAt) {
+                        loadPane(i, reloadUrlFor(i), false);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (probeDue) probeAllPanes(now);
+        refreshPaneUi();
+    }
+
+    private void checkHealthAlerts() {
+        try {
+            Intent bi = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bi == null) return;
+            int tenths = bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            int plugged = bi.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            int status = bi.getIntExtra(BatteryManager.EXTRA_STATUS,
+                    BatteryManager.BATTERY_STATUS_UNKNOWN);
+            int thermal = thermalStatus();
+            if (healthAlerts && alertCenter != null
+                    && HealthRules.isOverheated(tenths, thermal)) {
+                String detail = tenths != Integer.MIN_VALUE
+                        ? String.format(Locale.getDefault(), "%.1f °C", tenths / 10f)
+                        : getString(R.string.value_unknown);
+                if (thermal >= HealthRules.THERMAL_SEVERE) {
+                    int label = thermalLabelRes(thermal);
+                    detail = detail + " · " + getString(R.string.thermal_detail, getString(label));
+                }
+                alertCenter.notifyHot(detail);
+            }
+            boolean chargingOrFull = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL
+                    || status == BatteryManager.BATTERY_STATUS_UNKNOWN;
+            chargeStallCount = HealthRules.nextChargeStallCount(
+                    plugged != 0, chargingOrFull, chargeStallCount);
+            if (healthAlerts && alertCenter != null
+                    && HealthRules.isChargeStalled(chargeStallCount)) {
+                alertCenter.notifyChargeStalled();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Falha ao verificar alertas de saude", e);
+        }
+    }
+
+    private int thermalStatus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return pm == null ? 0 : pm.getCurrentThermalStatus();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int thermalLabelRes(int status) {
+        switch (status) {
+            case PowerManager.THERMAL_STATUS_NONE: return R.string.thermal_normal;
+            case PowerManager.THERMAL_STATUS_LIGHT: return R.string.thermal_light;
+            case PowerManager.THERMAL_STATUS_MODERATE: return R.string.thermal_moderate;
+            case PowerManager.THERMAL_STATUS_SEVERE: return R.string.thermal_severe;
+            case PowerManager.THERMAL_STATUS_CRITICAL: return R.string.thermal_critical;
+            case PowerManager.THERMAL_STATUS_EMERGENCY: return R.string.thermal_emergency;
+            case PowerManager.THERMAL_STATUS_SHUTDOWN: return R.string.thermal_shutdown;
+            default: return R.string.thermal_na;
+        }
+    }
+
+    private void registerNetworkWatcher() {
+        if (networkCallback != null) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    watchdogHandler.post(MainActivity.this::handleNetworkAvailable);
+                }
+            };
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            networkCallback = null;
+            Log.w(TAG, "Falha ao observar a rede", e);
+        }
+    }
+
+    private void unregisterNetworkWatcher() {
+        if (networkCallback == null) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+        } catch (Exception ignored) {
+        }
+        networkCallback = null;
+    }
+
+    /** Quando a rede volta, telas aguardando nova tentativa tentam na hora. */
+    private void handleNetworkAvailable() {
+        if (isFinishing() || isDestroyed()) return;
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            PaneRuntime st = paneStates.get(i);
+            if (st.paused || st.status != PaneStatus.RETRY_WAIT) continue;
+            loadPane(i, reloadUrlFor(i), false);
+        }
+    }
+
+    /* ---------------- status/avisos na interface ---------------- */
+
+    private String retryStatusText(PaneRuntime st, long now) {
+        int secs = (int) WatchdogPolicy.remainingSeconds(now, st.nextRetryAt);
+        switch (st.issue) {
+            case ISSUE_HTTP: return getString(R.string.status_http_retry, secs);
+            case ISSUE_TIMEOUT: return getString(R.string.status_timeout_retry, secs);
+            case ISSUE_STALLED: return getString(R.string.status_stalled_retry, secs);
+            case ISSUE_UNRESPONSIVE: return getString(R.string.status_unresponsive_retry, secs);
+            case ISSUE_CRASHED: return getString(R.string.status_crashed_retry, secs);
+            default: return getString(R.string.status_error_retry, secs);
+        }
+    }
+
+    private void refreshPaneUi() {
+        long now = SystemClock.elapsedRealtime();
+        for (Map.Entry<Integer, TextView> e : drawerStatusViews.entrySet()) {
+            int idx = e.getKey();
+            if (idx < 0 || idx >= paneStates.size()) continue;
+            PaneRuntime st = paneStates.get(idx);
+            int dotColor;
+            int textColor;
+            String text;
+            switch (st.status) {
+                case ONLINE:
+                    dotColor = Ui.GREEN;
+                    textColor = Ui.GREEN_FG;
+                    text = getString(R.string.status_online);
+                    break;
+                case LOADING:
+                    dotColor = 0xFFFACC15;
+                    textColor = Ui.TEXT2;
+                    text = getString(R.string.status_loading);
+                    break;
+                case RETRY_WAIT:
+                    dotColor = 0xFFF87171;
+                    textColor = 0xFFFCA5A5;
+                    text = retryStatusText(st, now);
+                    break;
+                case PAUSED:
+                default:
+                    dotColor = Ui.LABEL;
+                    textColor = Ui.TEXT2;
+                    text = getString(R.string.status_paused);
+                    break;
+            }
+            TextView tv = e.getValue();
+            if (tv != null) {
+                if (!TextUtils.equals(text, tv.getText())) tv.setText(text);
+                if (tv.getCurrentTextColor() != textColor) tv.setTextColor(textColor);
+            }
+            View dot = drawerStatusDots.get(idx);
+            if (dot != null) {
+                Object tag = dot.getTag();
+                if (!(tag instanceof Integer) || (Integer) tag != dotColor) {
+                    dot.setTag(dotColor);
+                    Drawable bg = dot.getBackground();
+                    if (bg instanceof GradientDrawable) {
+                        ((GradientDrawable) bg).setColor(dotColor);
+                    } else {
+                        dot.setBackground(Ui.oval(this, dotColor, 0, 0));
+                    }
+                }
+            }
+            ImageView pause = drawerPauseIcons.get(idx);
+            if (pause != null) {
+                boolean paused = st.paused;
+                Object tag = pause.getTag();
+                if (!(tag instanceof Boolean) || (Boolean) tag != paused) {
+                    pause.setTag(paused);
+                    pause.setImageResource(paused ? R.drawable.ic_play : R.drawable.ic_pause);
+                    pause.setColorFilter(paused ? Ui.GREEN_FG : Ui.TEXT2);
+                    pause.setContentDescription(getString(paused
+                            ? R.string.desc_resume_pane : R.string.desc_pause_pane, displayName(idx)));
+                }
+            }
+        }
+        updatePaneNotice();
+    }
+
+    private void updatePaneNotice() {
+        if (paneNotice == null) return;
+        String text = "";
+        int idx = shownIndex >= 0 ? shownIndex : activeIndex;
+        if (idx >= 0 && idx < paneStates.size()) {
+            PaneRuntime st = paneStates.get(idx);
+            if (st.paused) {
+                text = getString(R.string.notice_paused);
+            } else if (st.status == PaneStatus.RETRY_WAIT) {
+                text = retryStatusText(st, SystemClock.elapsedRealtime());
+            }
+        }
+        boolean show = !text.isEmpty();
+        if (show && !TextUtils.equals(text, paneNotice.getText())) {
+            paneNotice.setText(text);
+        }
+        int vis = show ? View.VISIBLE : View.GONE;
+        if (paneNotice.getVisibility() != vis) paneNotice.setVisibility(vis);
     }
 
     /* ---------------- drawer ---------------- */
@@ -1047,6 +1837,7 @@ public class MainActivity extends Activity {
         lp.width = open ? dp(DRAWER_WIDTH_DP) : 0;
         drawer.setLayoutParams(lp);
         if (open) {
+            drawerScrollY = 0;
             drawerTab = TAB_SCREENS;
             rebuildDrawer();
         } else {
@@ -1064,11 +1855,13 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         appVisible = true;
+        pumpActive = true;
         bgPumpHandler.removeCallbacks(bgPumpRunnable);
-        bgPumpHandler.postDelayed(bgPumpRunnable, BG_PUMP_MS);
-        if (shownIndex >= 0 && shownIndex < webViews.size()) {
-            evaluate(webViews.get(shownIndex), "window.__ilStandby && window.__ilStandby(false)");
+        bgPumpHandler.postDelayed(bgPumpRunnable, perfMode.pumpIntervalMs);
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            applyPaneState(i);
         }
+        refreshPaneUi();
     }
 
     @Override
@@ -1084,18 +1877,25 @@ public class MainActivity extends Activity {
     protected void onStop() {
         appVisible = false;
         setDrawerOpen(false);
-        // App foi para segundo plano / tela apagou: mantem o loop pela espera (timer 2 Hz + pump nativo).
-        if (shownIndex >= 0 && shownIndex < webViews.size()) {
-            evaluate(webViews.get(shownIndex), "window.__ilStandby && window.__ilStandby(true)");
+        // App foi para segundo plano / tela apagou: telas em espera (standby) e o pump nativo
+        // continua rodando no intervalo do modo de desempenho.
+        for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
+            applyPaneState(i);
         }
-        bgPumpHandler.removeCallbacks(bgPumpRunnable);
-        bgPumpHandler.postDelayed(bgPumpRunnable, BG_PUMP_MS);
+        if (pumpActive) {
+            bgPumpHandler.removeCallbacks(bgPumpRunnable);
+            bgPumpHandler.postDelayed(bgPumpRunnable, perfMode.pumpIntervalMs);
+        }
+        refreshPaneUi();
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
+        pumpActive = false;
         bgPumpHandler.removeCallbacks(bgPumpRunnable);
+        watchdogHandler.removeCallbacks(watchdogTick);
+        unregisterNetworkWatcher();
         if (healthView != null) {
             healthView.stop();
             healthView = null;
@@ -1108,7 +1908,12 @@ public class MainActivity extends Activity {
             }
         }
         webViews.clear();
+        paneStates.clear();
+        paneUrls.clear();
         installedOriginRules.clear();
+        drawerStatusViews.clear();
+        drawerStatusDots.clear();
+        drawerPauseIcons.clear();
         if (isFinishing()) {
             try {
                 stopService(new Intent(this, KeepAliveService.class));
@@ -1146,9 +1951,41 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             int idx = webViews.indexOf(view);
-            boolean front = (idx >= 0 && idx == shownIndex && appVisible);
-            // Reforca o estado: tela da frente acorda; as demais entram em espera.
-            evaluate(view, "window.__ilStandby && window.__ilStandby(" + (front ? "false" : "true") + ")");
+            if (idx < 0 || idx >= paneStates.size()) return;
+            PaneRuntime st = paneStates.get(idx);
+            applyPaneState(idx);
+            if (!st.paused && !st.loadHadError) {
+                markPaneOnline(idx, url);
+            }
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request,
+                                    WebResourceError error) {
+            if (request != null && !request.isForMainFrame()) return;
+            int code = error != null ? error.getErrorCode() : 0;
+            if (code == -3 || code == -10) return;
+            int idx = webViews.indexOf(view);
+            if (idx < 0 || idx >= paneStates.size()) return;
+            PaneRuntime st = paneStates.get(idx);
+            if (st.paused) return;
+            st.loadHadError = true;
+            handlePaneFailure(idx, ISSUE_NETWORK, code);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request,
+                                        WebResourceResponse errorResponse) {
+            if (request == null || !request.isForMainFrame()) return;
+            int code = errorResponse != null ? errorResponse.getStatusCode() : 0;
+            boolean retriable = (code >= 500 && code <= 599) || code == 408 || code == 429;
+            if (!retriable) return;
+            int idx = webViews.indexOf(view);
+            if (idx < 0 || idx >= paneStates.size()) return;
+            PaneRuntime st = paneStates.get(idx);
+            if (st.paused) return;
+            st.loadHadError = true;
+            handlePaneFailure(idx, ISSUE_HTTP, code);
         }
 
         @Override
@@ -1176,9 +2013,19 @@ public class MainActivity extends Activity {
      * Recria a WebView cujo processo de renderizacao morreu (OOM ou crash), mantendo a
      * posicao, o perfil e o estado de espera. Chamado na thread principal.
      */
-    private void recoverWebView(WebView old) {
+    private void recoverWebView(final WebView old) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            watchdogHandler.post(() -> recoverWebView(old));
+            return;
+        }
         int idx = webViews.indexOf(old);
         if (idx < 0) return;
+        PaneRuntime st = idx < paneStates.size() ? paneStates.get(idx) : null;
+        String oldUrl = null;
+        try {
+            oldUrl = old.getUrl();
+        } catch (Exception ignored) {
+        }
         webViews.remove(idx);
         installedOriginRules.remove(old);
         try {
@@ -1190,10 +2037,36 @@ public class MainActivity extends Activity {
         webViews.add(idx, fresh);
         webContainer.addView(fresh, idx, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        boolean front = idx == shownIndex && appVisible;
         fresh.setVisibility(idx == shownIndex ? View.VISIBLE : View.GONE);
-        evaluate(fresh, "window.__ilStandby && window.__ilStandby(" + (front ? "false" : "true") + ")");
         if (idx == shownIndex) fresh.requestFocus();
+        if (st == null) return;
+        st.generation++;
+        if (st.paused) {
+            st.status = PaneStatus.PAUSED;
+            st.probePending = false;
+            st.issue = ISSUE_NONE;
+            st.httpCode = 0;
+            st.loadStartedAt = 0L;
+            st.nextRetryAt = 0L;
+            applyPaneState(idx);
+            refreshPaneUi();
+            return;
+        }
+        String target = allowedUrlForPane(idx, oldUrl);
+        if (target == null) target = retryUrl(idx);
+        long now = SystemClock.elapsedRealtime();
+        st.crashTimes.add(now);
+        while (!st.crashTimes.isEmpty()
+                && now - st.crashTimes.get(0) > WatchdogPolicy.CRASH_WINDOW_MS) {
+            st.crashTimes.remove(0);
+        }
+        if (st.crashTimes.size() >= WatchdogPolicy.CRASH_WINDOW) {
+            st.crashTimes.clear();
+            handlePaneFailure(idx, ISSUE_CRASHED, 0);
+        } else {
+            loadPane(idx, target, false);
+        }
+        refreshPaneUi();
     }
 
     private boolean handleNavigation(WebView view, String url) {

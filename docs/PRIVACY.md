@@ -9,7 +9,8 @@ nem servidor próprio. Nenhum dado é enviado ao desenvolvedor.
 
 ## O que fica no aparelho
 
-- **Preferências**: quantidade de telas, tela ativa, URLs escolhidas e posição da alça.
+- **Preferências**: quantidade de telas, tela ativa, URLs escolhidas, posição da alça,
+  nomes das telas, telas pausadas, modo de desempenho, mudo geral e alertas de saúde.
 - **Dados das WebViews**: cookies, localStorage, IndexedDB e cache dos sites que você abrir,
   separados por perfil de tela (`pane0`, `pane1`, ...). Eles servem para manter suas sessões
   nos jogos e ficam armazenados na área privada do app.
@@ -30,9 +31,10 @@ políticas de privacidade e cookies, fora do controle do Idle Lune.
 | Permissão | Para que serve |
 |-----------|----------------|
 | `INTERNET` | carregar os sites dos jogos |
+| `ACCESS_NETWORK_STATE` | saber quando a rede volta para tentar recarregar telas que falharam |
 | `WAKE_LOCK` | manter a CPU acordada durante o farm 24/7 |
 | `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` | manter o serviço em primeiro plano com notificação visível |
-| `POST_NOTIFICATIONS` | mostrar a notificação do serviço (Android 13+) |
+| `POST_NOTIFICATIONS` | mostrar a notificação do serviço e os alertas de saúde (Android 13+) |
 | `RECEIVE_BOOT_COMPLETED` | tentar retomar o serviço após reiniciar o aparelho |
 
 O app não pede localização, contatos, câmera, microfone, armazenamento nem acesso a

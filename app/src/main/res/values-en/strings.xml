@@ -11,7 +11,6 @@
     <string name="drawer_subtitle">%1$d of %2$d screens</string>
     <string name="drawer_counter_sub">of %1$d screens</string>
     <string name="pane_label">Screen %1$d</string>
-    <string name="active_label">Screen %1$d (active)</string>
     <string name="summary_count">%1$d %2$s</string>
     <string name="summary_custom">Custom URL</string>
     <string name="summary_custom_plural">Custom URLs</string>
@@ -39,7 +38,6 @@
     <string name="same_all_applied">Game applied to all screens</string>
     <string name="btn_reload">Reload screen</string>
     <string name="btn_reload_all">Reload all</string>
-    <string name="badge_active">ACTIVE</string>
     <string name="multi_profile_warn">WebView does not support multiple profiles: all screens share the same login.</string>
 
     <string name="afk_title">AFK 24/7 mode</string>
@@ -47,6 +45,60 @@
     <string name="afk_sub_off">Off · follows device screen timeout</string>
     <string name="afk_desc_on">AFK 24/7 mode on. Tap to turn off.</string>
     <string name="afk_desc_off">AFK 24/7 mode off. Tap to turn on.</string>
+
+    <string name="mute_title">Mute all</string>
+    <string name="mute_sub_on">On · audio muted on all screens</string>
+    <string name="mute_sub_off">Off · normal audio</string>
+    <string name="mute_desc_on">Mute all on. Tap to turn off.</string>
+    <string name="mute_desc_off">Mute all off. Tap to turn on.</string>
+
+    <string name="perf_section">PERFORMANCE</string>
+    <string name="perf_eco">Economy</string>
+    <string name="perf_balanced">Balanced</string>
+    <string name="perf_perf">Performance</string>
+    <string name="perf_eco_desc">15 fps on active screen · standby screens at 1 Hz</string>
+    <string name="perf_balanced_desc">30 fps on active screen · standby screens at 2 Hz</string>
+    <string name="perf_perf_desc">60 fps on active screen · standby screens at 3 Hz</string>
+    <string name="perf_desc">Performance mode: %1$s</string>
+
+    <string name="alerts_title">Health alerts</string>
+    <string name="alerts_sub_on">Watching heat, charging and unresponsive screens</string>
+    <string name="alerts_sub_off">Off</string>
+    <string name="alerts_desc_on">Health alerts on. Tap to turn off.</string>
+    <string name="alerts_desc_off">Health alerts off. Tap to turn on.</string>
+
+    <string name="status_online">Online</string>
+    <string name="status_loading">Loading…</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_error_retry">Load failed · retry in %1$ds</string>
+    <string name="status_http_retry">Site unavailable · retry in %1$ds</string>
+    <string name="status_timeout_retry">Timed out · retry in %1$ds</string>
+    <string name="status_stalled_retry">Frozen screen · retry in %1$ds</string>
+    <string name="status_unresponsive_retry">Unresponsive · retry in %1$ds</string>
+    <string name="status_crashed_retry">Screen restarted · retry in %1$ds</string>
+    <string name="notice_paused">Screen paused · resume from the menu</string>
+    <string name="pane_paused_reload">Paused screen: resume before reloading</string>
+    <string name="all_panes_paused">All screens are paused</string>
+
+    <string name="btn_rename">Rename screen</string>
+    <string name="rename_title">Rename screen</string>
+    <string name="rename_hint">Name (empty = %1$s)</string>
+    <string name="pane_desc_active">%1$s (active)</string>
+    <string name="desc_pause_pane">Pause %1$s</string>
+    <string name="desc_resume_pane">Resume %1$s</string>
+    <string name="desc_edit_pane">Rename %1$s</string>
+
+    <string name="alert_channel_name">Health alerts</string>
+    <string name="alert_channel_desc">Warnings for temperature, charging and unresponsive screens</string>
+    <string name="alert_title_hot">Device is hot</string>
+    <string name="alert_title_charge">Charging stopped</string>
+    <string name="alert_title_pane">Screen unresponsive</string>
+    <string name="alert_title_load">Screen not loading</string>
+    <string name="alert_hot_text">Phone is hot: %1$s. Consider lowering brightness or cooling the device.</string>
+    <string name="alert_charge_text">The device is plugged in but not charging. Check the cable/charger or battery protection.</string>
+    <string name="alert_pane_unresponsive">%1$s is unresponsive — reloading automatically.</string>
+    <string name="alert_pane_load_failed">%1$s has not loaded after 3 attempts — the app keeps trying.</string>
+    <string name="thermal_detail">thermal %1$s</string>
 
     <string name="handle_hint">Tap a screen to open the menu</string>
     <string name="handle_desc">Open or close the menu</string>
@@ -62,9 +114,9 @@
     <string name="health_battery_label">BATTERY</string>
     <string name="health_fps_label">FPS (ACTIVE SCREEN)</string>
     <string name="health_time_label">UPTIME</string>
-    <string name="health_fps_sub">fps · cap 30</string>
+    <string name="health_fps_sub_cap">fps · cap %1$d</string>
     <string name="health_fps_no_pane">no active screen</string>
-    <string name="health_note">Battery temperature and system thermal status. FPS measured on the active screen (30 fps cap).</string>
+    <string name="health_note">Battery temperature and system thermal status. FPS measured on the active screen (performance mode cap).</string>
     <string name="health_thermal_sub">battery · thermal %1$s</string>
     <string name="health_device_on">phone on for %1$s</string>
     <string name="value_unknown">—</string>

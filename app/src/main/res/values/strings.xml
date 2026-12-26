@@ -11,7 +11,6 @@
     <string name="drawer_subtitle">%1$d de %2$d telas</string>
     <string name="drawer_counter_sub">de %1$d telas</string>
     <string name="pane_label">Tela %1$d</string>
-    <string name="active_label">Tela %1$d (ativa)</string>
     <string name="summary_count">%1$d %2$s</string>
     <string name="summary_custom">URL personalizada</string>
     <string name="summary_custom_plural">URLs personalizadas</string>
@@ -39,7 +38,6 @@
     <string name="same_all_applied">Jogo aplicado a todas as telas</string>
     <string name="btn_reload">Recarregar tela</string>
     <string name="btn_reload_all">Recarregar todas</string>
-    <string name="badge_active">ATIVA</string>
     <string name="multi_profile_warn">WebView sem suporte a perfis múltiplos: as telas compartilham o mesmo login.</string>
 
     <string name="afk_title">Modo AFK 24/7</string>
@@ -47,6 +45,60 @@
     <string name="afk_sub_off">Desativado · segue o tempo de tela do aparelho</string>
     <string name="afk_desc_on">Modo AFK 24/7 ativado. Toque para desativar.</string>
     <string name="afk_desc_off">Modo AFK 24/7 desativado. Toque para ativar.</string>
+
+    <string name="mute_title">Silenciar tudo</string>
+    <string name="mute_sub_on">Ativado · áudio mudo em todas as telas</string>
+    <string name="mute_sub_off">Desativado · áudio normal</string>
+    <string name="mute_desc_on">Silenciar tudo ativado. Toque para desativar.</string>
+    <string name="mute_desc_off">Silenciar tudo desativado. Toque para ativar.</string>
+
+    <string name="perf_section">DESEMPENHO</string>
+    <string name="perf_eco">Econômico</string>
+    <string name="perf_balanced">Equilibrado</string>
+    <string name="perf_perf">Desempenho</string>
+    <string name="perf_eco_desc">15 fps na tela ativa · telas em espera a 1 Hz</string>
+    <string name="perf_balanced_desc">30 fps na tela ativa · telas em espera a 2 Hz</string>
+    <string name="perf_perf_desc">60 fps na tela ativa · telas em espera a 3 Hz</string>
+    <string name="perf_desc">Modo de desempenho: %1$s</string>
+
+    <string name="alerts_title">Alertas de saúde</string>
+    <string name="alerts_sub_on">Avisando calor, carga e telas sem resposta</string>
+    <string name="alerts_sub_off">Desativados</string>
+    <string name="alerts_desc_on">Alertas de saúde ativados. Toque para desativar.</string>
+    <string name="alerts_desc_off">Alertas de saúde desativados. Toque para ativar.</string>
+
+    <string name="status_online">Online</string>
+    <string name="status_loading">Carregando…</string>
+    <string name="status_paused">Pausada</string>
+    <string name="status_error_retry">Falha ao carregar · nova tentativa em %1$ds</string>
+    <string name="status_http_retry">Site indisponível · nova tentativa em %1$ds</string>
+    <string name="status_timeout_retry">Tempo esgotado · nova tentativa em %1$ds</string>
+    <string name="status_stalled_retry">Sem quadros · nova tentativa em %1$ds</string>
+    <string name="status_unresponsive_retry">Sem resposta · nova tentativa em %1$ds</string>
+    <string name="status_crashed_retry">Tela reiniciada · nova tentativa em %1$ds</string>
+    <string name="notice_paused">Tela pausada · retome pelo menu</string>
+    <string name="pane_paused_reload">Tela pausada: retome antes de recarregar</string>
+    <string name="all_panes_paused">Todas as telas estão pausadas</string>
+
+    <string name="btn_rename">Renomear tela</string>
+    <string name="rename_title">Renomear tela</string>
+    <string name="rename_hint">Nome (vazio = %1$s)</string>
+    <string name="pane_desc_active">%1$s (ativa)</string>
+    <string name="desc_pause_pane">Pausar %1$s</string>
+    <string name="desc_resume_pane">Retomar %1$s</string>
+    <string name="desc_edit_pane">Renomear %1$s</string>
+
+    <string name="alert_channel_name">Alertas de saúde</string>
+    <string name="alert_channel_desc">Avisos de temperatura, carga e telas sem resposta</string>
+    <string name="alert_title_hot">Aparelho quente</string>
+    <string name="alert_title_charge">Carga interrompida</string>
+    <string name="alert_title_pane">Tela sem resposta</string>
+    <string name="alert_title_load">Tela sem carregar</string>
+    <string name="alert_hot_text">Celular quente: %1$s. Considere reduzir o brilho ou ventilar o aparelho.</string>
+    <string name="alert_charge_text">O aparelho está na tomada, mas não está carregando. Verifique o cabo/fonte ou a proteção de bateria.</string>
+    <string name="alert_pane_unresponsive">%1$s sem resposta — recarregando automaticamente.</string>
+    <string name="alert_pane_load_failed">%1$s não carrega após 3 tentativas — o app continua tentando.</string>
+    <string name="thermal_detail">térmico %1$s</string>
 
     <string name="handle_hint">Toque em uma tela para abrir o menu</string>
     <string name="handle_desc">Abrir ou fechar o menu</string>
@@ -62,9 +114,9 @@
     <string name="health_battery_label">BATERIA</string>
     <string name="health_fps_label">FPS (TELA ATIVA)</string>
     <string name="health_time_label">TEMPO ONLINE</string>
-    <string name="health_fps_sub">fps · teto 30</string>
+    <string name="health_fps_sub_cap">fps · teto %1$d</string>
     <string name="health_fps_no_pane">sem tela ativa</string>
-    <string name="health_note">Temperatura da bateria e estado térmico do sistema. FPS medido na tela ativa (teto de 30 fps).</string>
+    <string name="health_note">Temperatura da bateria e estado térmico do sistema. FPS medido na tela ativa (teto do modo de desempenho).</string>
     <string name="health_thermal_sub">bateria · térmico %1$s</string>
     <string name="health_device_on">celular ligado há %1$s</string>
     <string name="value_unknown">—</string>
