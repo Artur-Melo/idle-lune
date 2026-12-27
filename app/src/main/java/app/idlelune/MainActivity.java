@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATIONS = 1001;
     private static final int TAB_SCREENS = 0;
     private static final int TAB_HEALTH = 1;
+    private static final int TAB_HUB = 2;
     private static final int DRAWER_WIDTH_DP = 300;
     /** true apenas no APK de validacao (CDP via adb); false no APK final. */
     private static final boolean WEBVIEW_DEBUG = false;
@@ -156,6 +157,17 @@ public class MainActivity extends Activity {
     private final List<PaneRuntime> paneStates = new ArrayList<>();
     /** Regras de origem ja registradas por WebView para o script de standby. */
     private final Map<WebView, Set<String>> installedOriginRules = new HashMap<>();
+    // Hub (PokeIdle Hub portado): runtime + regras de injecao do bundle por WebView.
+    private static final Set<String> HUB_RULES = Collections.unmodifiableSet(new HashSet<>(
+            java.util.Arrays.asList(HubBundle.ORIGIN_RULE, HubBundle.ORIGIN_RULE_WILDCARD)));
+    private HubRuntime hubRuntime;
+    private final Map<WebView, Set<String>> installedHubOrigins = new HashMap<>();
+    private final Handler hubUiHandler = new Handler(Looper.getMainLooper());
+    private boolean hubUiRefreshPending = false;
+    private final Runnable hubUiRefresh = () -> {
+        hubUiRefreshPending = false;
+        if (isDrawerOpen() && drawerTab == TAB_HUB) rebuildDrawer();
+    };
 
     /** Estado de execucao de cada tela para o vigia, status e pausa. */
     private static final class PaneRuntime {
@@ -195,6 +207,12 @@ public class MainActivity extends Activity {
 
         multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         documentStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+        hubRuntime = HubRuntime.get(this);
+        hubRuntime.setChangeListener(() -> {
+            if (hubUiRefreshPending) return;
+            hubUiRefreshPending = true;
+            hubUiHandler.postDelayed(hubUiRefresh, 400);
+        });
         // Inspecao das paginas via adb/DevTools (so para validacao; desligado no APK final).
         WebView.setWebContentsDebuggingEnabled(WEBVIEW_DEBUG);
 
@@ -396,6 +414,7 @@ public class MainActivity extends Activity {
                         paneStates.get(idx).name = raw.isEmpty()
                                 ? getString(R.string.pane_label, idx + 1) : raw;
                     }
+                    syncHubPane(idx);
                     rebuildDrawer();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -1136,6 +1155,8 @@ public class MainActivity extends Activity {
             int idx = webViews.size() - 1;
             WebView wv = webViews.remove(idx);
             installedOriginRules.remove(wv);
+            installedHubOrigins.remove(wv);
+            if (hubRuntime != null) hubRuntime.removePane(idx);
             webContainer.removeView(wv);
             try { wv.destroy(); } catch (Exception ignored) {}
         }
@@ -1153,6 +1174,7 @@ public class MainActivity extends Activity {
             int idx = webViews.size();
             WebView wv = createWebView(idx);
             webViews.add(wv);
+            if (hubRuntime != null) hubRuntime.attachPane(wv, idx, retryUrl(idx), displayName(idx));
             webContainer.addView(wv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             PaneRuntime st = new PaneRuntime();
@@ -1239,6 +1261,62 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** true para hosts do PokeIdle (pokeidle.io e subdominios), onde o bundle do Hub e injetado. */
+    private static boolean isPokeIdleHost(String url) {
+        if (url == null) return false;
+        Uri uri;
+        try {
+            uri = Uri.parse(url);
+        } catch (Exception e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null) return false;
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        if (!scheme.equals("https") && !scheme.equals("http")) return false;
+        String host = uri.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        return host.equals("pokeidle.io") || host.endsWith(".pokeidle.io");
+    }
+
+    /**
+     * Registra o bundle do PokeIdle Hub (core + idle, CSS e bridge) em document-start para as
+     * origens do PokeIdle. So vale para telas do PokeIdle; Valor Idle/URL custom nao recebem.
+     */
+    @SuppressLint("RequiresFeature")
+    private void installHubScripts(WebView wv, String paneUrl) {
+        if (!documentStartSupported || wv == null || hubRuntime == null) return;
+        if (!isPokeIdleHost(paneUrl)) return;
+        Set<String> installed = installedHubOrigins.get(wv);
+        if (installed == null) {
+            installed = new HashSet<>();
+            installedHubOrigins.put(wv, installed);
+        }
+        Set<String> missing = new HashSet<>(HUB_RULES);
+        missing.removeAll(installed);
+        if (missing.isEmpty()) return;
+        int idx = webViews.indexOf(wv);
+        String token = idx >= 0 ? hubRuntime.fallbackToken(idx) : null;
+        try {
+            String bundle = HubBundle.paneBundle(this, token);
+            WebViewCompat.addDocumentStartJavaScript(wv, bundle,
+                    Collections.unmodifiableSet(missing));
+            installed.addAll(missing);
+        } catch (Exception e) {
+            Log.e(TAG, "Falha ao injetar Hub", e);
+        }
+    }
+
+    /** Mantem o HubRuntime com a URL, o nome e o estado ativo da tela idx. */
+    private void syncHubPane(int idx) {
+        if (hubRuntime == null || idx < 0) return;
+        hubRuntime.updatePane(idx,
+                idx < paneUrls.size() ? paneUrls.get(idx) : Games.URL_DEFAULT,
+                displayName(idx),
+                idx == activeIndex);
+    }
+
     private String readAsset(String name) {
         try (InputStream is = getAssets().open(name)) {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -1268,6 +1346,7 @@ public class MainActivity extends Activity {
 
         shownIndex = index;
         activeIndex = index;
+        if (hubRuntime != null) hubRuntime.setActivePane(index);
         prefs.edit().putInt(Games.KEY_ACTIVE, activeIndex).apply();
         if (prev >= 0 && prev < webViews.size()) applyPaneState(prev);
         applyPaneState(index);
@@ -1399,6 +1478,7 @@ public class MainActivity extends Activity {
         if (activeIndex < 0 || activeIndex >= paneUrls.size()) return;
         paneUrls.set(activeIndex, canonical);
         prefs.edit().putString(Games.KEY_URL_PREFIX + activeIndex, canonical).apply();
+        syncHubPane(activeIndex);
         if (activeIndex < paneStates.size()) {
             PaneRuntime st = paneStates.get(activeIndex);
             st.lastGoodUrl = "";
@@ -1431,6 +1511,7 @@ public class MainActivity extends Activity {
             paneUrls.set(i, url);
             ed.putString(Games.KEY_URL_PREFIX + i, url);
             if (i < paneStates.size()) paneStates.get(i).lastGoodUrl = "";
+            syncHubPane(i);
         }
         ed.apply();
         for (int i = 0; i < webViews.size() && i < paneStates.size(); i++) {
@@ -1480,6 +1561,8 @@ public class MainActivity extends Activity {
         if (resetFailures) st.consecutiveFailures = 0;
         WebView wv = webViews.get(idx);
         installStandbyScript(wv, target);
+        installHubScripts(wv, target);
+        syncHubPane(idx);
         wv.loadUrl(target);
         refreshPaneUi();
     }
@@ -1875,6 +1958,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (hubRuntime != null) hubRuntime.flush();
         appVisible = false;
         setDrawerOpen(false);
         // App foi para segundo plano / tela apagou: telas em espera (standby) e o pump nativo
@@ -1900,6 +1984,13 @@ public class MainActivity extends Activity {
             healthView.stop();
             healthView = null;
         }
+        if (hubRuntime != null) {
+            hubRuntime.setChangeListener(null);
+            hubRuntime.detachAllPanes();
+            hubRuntime.flush();
+        }
+        hubUiHandler.removeCallbacks(hubUiRefresh);
+        installedHubOrigins.clear();
         for (WebView wv : new ArrayList<>(webViews)) {
             try {
                 webContainer.removeView(wv);
@@ -2028,6 +2119,8 @@ public class MainActivity extends Activity {
         }
         webViews.remove(idx);
         installedOriginRules.remove(old);
+        installedHubOrigins.remove(old);
+        if (hubRuntime != null) hubRuntime.removePane(idx);
         try {
             webContainer.removeView(old);
             old.destroy();
@@ -2035,6 +2128,7 @@ public class MainActivity extends Activity {
         }
         WebView fresh = createWebView(idx);
         webViews.add(idx, fresh);
+        if (hubRuntime != null) hubRuntime.attachPane(fresh, idx, retryUrl(idx), displayName(idx));
         webContainer.addView(fresh, idx, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         fresh.setVisibility(idx == shownIndex ? View.VISIBLE : View.GONE);
