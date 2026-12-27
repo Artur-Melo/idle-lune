@@ -28,8 +28,9 @@ https://www.apache.org/licenses/LICENSE-2.0 e é incluído nos artefatos AAR/Mav
   (`__ilHubEvery`/`__ilHubAfter`/`__ilHubCancel`), remoção do bloco anti-inatividade e das
   auto-injeções, Potencial ligado/desligado dinamicamente, bridge `chrome.storage`/`runtime`/
   `tabs` sobre o protocolo nativo do Idle Lune, exportação da configuração do Cockpit por
-  `saveTextFile` nativo, VIP do Cockpit lido pelo valor booleano e limpeza de logs do Sniper
-  restrita à tela selecionada.
+  `saveTextFile` nativo (sempre com `rotom_sniper_rules`/`rotom_sniper_config`/
+  `rotom_sniper_enabled` preenchidos, para o arquivo exportado poder ser reimportado), VIP do
+  Cockpit lido pelo valor booleano e limpeza de logs do Sniper restrita à tela selecionada.
 - A licença original não foi declarada explicitamente pela extensão; o código de terceiros é
   mantido com crédito e seu uso fica restrito ao que foi autorizado pelo autor.
 - `hub-shim.js`, `hub-cockpit.js`, `HubStore`, `HubPersistence`, `HubProtocol`, `HubRuntime`,

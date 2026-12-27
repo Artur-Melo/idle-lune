@@ -1,5 +1,6 @@
 // Porte Idle Lune (PokeIdle Hub v1.0.5, autor joaovitorbogo, porte autorizado em 26/12/2026).
-// Adaptacoes: VIP pelo valor booleano; exportacao via bridge nativa (cockpit.saveTextFile);
+// Adaptacoes: VIP pelo valor booleano; exportacao via bridge nativa (cockpit.saveTextFile)
+// sempre com rotom_sniper_rules/config/enabled preenchidos (exportar -> importar redondo);
 // CLEAR_SNIPER_LOGS nao propaga para todas as telas; ids de aba 0-based no sendToActiveTab.
 // PokéIdle Auto-Sniper — Cockpit Controller v1.4.0
 // Interface Standalone baseada 100% no Design System Oficial do PokéIdle
@@ -1203,7 +1204,27 @@ document.addEventListener('DOMContentLoaded', () => {
     btnExportCfg.addEventListener('click', () => {
       chrome.storage.local.get(CFG_KEYS, (res) => {
         const data = { app: 'rotom-sniper', version: 1, exportedAt: new Date().toISOString() };
-        CFG_KEYS.forEach(k => { if (res[k] !== undefined) data[k] = res[k]; });
+        // Adaptacao Idle Lune: exporta sempre as 3 chaves com os padroes do Hub, para o
+        // arquivo exportado poder ser reimportado mesmo antes de existir alguma regra.
+        data.rotom_sniper_rules = Array.isArray(res.rotom_sniper_rules) ? res.rotom_sniper_rules : [];
+        data.rotom_sniper_config = res.rotom_sniper_config || {
+          snipeAnyShiny: false,
+          maxPriceShinyGold: 50000,
+          maxPriceShinyGems: 0,
+          maxPriceShinyDiamonds: 0,
+          snipeAnyP5: false,
+          maxPriceP5Gold: 100000,
+          maxPriceP5Gems: 0,
+          maxPriceP5Diamonds: 0,
+          snipeByNote: false,
+          minNote: 7.0,
+          maxPriceNoteGold: 50000,
+          maxPriceNoteGems: 0,
+          maxPriceNoteDiamonds: 0,
+          ignoreOutland: false,
+          maxActiveSlots: 5
+        };
+        data.rotom_sniper_enabled = res.rotom_sniper_enabled !== undefined ? Boolean(res.rotom_sniper_enabled) : true;
         const nome = 'rotom-sniper-config-' + new Date().toISOString().slice(0, 10) + '.json';
         const texto = JSON.stringify(data, null, 2);
         if (window.__ilHub && typeof window.__ilHub.saveTextFile === 'function') {

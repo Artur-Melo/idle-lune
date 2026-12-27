@@ -429,6 +429,27 @@
     hub.selectedPane = 0;
   }
 
+  // Respostas da bridge WebMessageListener: o objeto injetado pelo WebView entrega cada
+  // replyProxy.postMessage como evento "message" (event.data = JSON de resposta).
+  if (transport === 'webmessage') {
+    function onBridgeMessage(ev) {
+      try {
+        receiveReply(ev ? ev.data : null);
+      } catch (e) {
+        warn('resposta da bridge', e);
+      }
+    }
+    try {
+      if (window.IdleLuneHub && typeof window.IdleLuneHub.addEventListener === 'function') {
+        window.IdleLuneHub.addEventListener('message', onBridgeMessage);
+      } else if (window.IdleLuneHub) {
+        window.IdleLuneHub.onmessage = onBridgeMessage;
+      }
+    } catch (e) {
+      warn('falha ao registrar respostas da bridge', e);
+    }
+  }
+
   window.__ilHubEvery = every;
   window.__ilHubAfter = after;
   window.__ilHubCancel = cancel;

@@ -128,6 +128,8 @@ public class HubBundleTest {
         assertTrue(shim.contains("__ilHubCancel"));
         assertTrue(shim.contains("dispatchRawRuntimeMessage"));
         assertTrue(shim.contains("IdleLuneHubFallback"));
+        assertTrue(shim.contains("addEventListener('message'"));
+        assertTrue(shim.contains("receiveReply(ev ? ev.data : null)"));
         assertTrue(shim.contains("__ilHubShim"));
         char last = 0;
         for (int i = shim.length() - 1; i >= 0; i--) {
@@ -141,6 +143,28 @@ public class HubBundleTest {
         // o shim real entra como primeiro core e monta um bundle valido
         String bundle = HubBundle.assemble("css{}", Collections.singletonList(shim), Collections.<String>emptyList(), null);
         assertTrue(bundle.contains("window.__ilHubShim"));
+    }
+
+    @Test
+    public void cockpitRealExportaAsTresChavesParaReimportar() {
+        java.io.File cockpitFile = new java.io.File("src/main/assets/hub/cockpit.js");
+        assertTrue("cockpit.js ausente", cockpitFile.isFile());
+        String cockpit;
+        try {
+            cockpit = new String(java.nio.file.Files.readAllBytes(cockpitFile.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        // Exportacao sempre grava as 3 chaves (mesmo sem regras salvas), senao o proprio
+        // arquivo exportado e recusado na importacao (que exige rotom_sniper_rules array).
+        assertTrue(cockpit.contains(
+                "data.rotom_sniper_rules = Array.isArray(res.rotom_sniper_rules) ? res.rotom_sniper_rules : [];"));
+        assertTrue(cockpit.contains("data.rotom_sniper_config = res.rotom_sniper_config || {"));
+        assertTrue(cockpit.contains(
+                "data.rotom_sniper_enabled = res.rotom_sniper_enabled !== undefined ? Boolean(res.rotom_sniper_enabled) : true;"));
+        assertTrue(cockpit.contains("Array.isArray(data.rotom_sniper_rules)"));
+        assertTrue(cockpit.contains("window.__ilHub.saveTextFile(nome, texto)"));
     }
 
     private static int count(String haystack, String needle) {

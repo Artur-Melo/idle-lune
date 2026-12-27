@@ -18,7 +18,9 @@ Modificacoes feitas no porte:
   - remocao do bloco anti-inatividade e das auto-injecoes de rate/mercado;
   - Potencial ligado/desligado dinamicamente pelo toggle hub_potencial;
   - chrome.storage/runtime/tabs sobre o protocolo nativo do Idle Lune;
-  - exportacao da configuracao do Cockpit por saveTextFile nativo;
+  - exportacao da configuracao do Cockpit por saveTextFile nativo, sempre com
+    rotom_sniper_rules/rotom_sniper_config/rotom_sniper_enabled preenchidos (exportar e
+    reimportar de volta);
   - VIP do Cockpit lido pelo valor booleano;
   - limpeza de logs do Sniper restrita a tela selecionada.
 
