@@ -3,6 +3,7 @@ package app.idlelune;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -22,7 +23,11 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.StyleSpan;
+import android.graphics.Typeface;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -56,8 +61,10 @@ import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -627,16 +634,17 @@ public class MainActivity extends Activity {
         header.addView(counter, clp);
         content.addView(header);
 
-        // Abas: Telas | Saude.
+        // Abas: Telas | Saude | Hub.
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackground(Ui.solid(this, 0x12FFFFFF, 13f, 1f, 0x12FFFFFF));
         tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
-        for (int t = 0; t < 2; t++) {
+        for (int t = 0; t < 3; t++) {
             final int tab = t;
             boolean sel = drawerTab == t;
-            TextView b = Ui.text(this, t == 0 ? getString(R.string.tab_screens) : getString(R.string.tab_health),
-                    13.5f, sel ? Ui.TITLE : Ui.TEXT2, sel);
+            TextView b = Ui.text(this, getString(tabTitle(t)),
+                    12.5f, sel ? Ui.TITLE : Ui.TEXT2, sel);
+            b.setSingleLine(true);
             b.setGravity(Gravity.CENTER);
             b.setClickable(true);
             b.setFocusable(true);
@@ -689,6 +697,8 @@ public class MainActivity extends Activity {
             healthView = new HealthView(this, perfMode.activeFps);
             content.addView(healthView, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else if (drawerTab == TAB_HUB) {
+            buildHubTab(content);
         } else {
             buildScreensTab(content);
         }
@@ -728,6 +738,220 @@ public class MainActivity extends Activity {
             healthView.start(wv);
         }
         refreshPaneUi();
+    }
+
+    private static int tabTitle(int tab) {
+        if (tab == TAB_HEALTH) return R.string.tab_health;
+        if (tab == TAB_HUB) return R.string.tab_hub;
+        return R.string.tab_screens;
+    }
+
+    private static boolean boolVal(Map<String, Object> map, String key, boolean fallback) {
+        if (map == null) return fallback;
+        Object v = map.get(key);
+        return v instanceof Boolean ? (Boolean) v : fallback;
+    }
+
+    private static long longVal(Map<String, Object> map, String key, long fallback) {
+        if (map == null) return fallback;
+        Object v = map.get(key);
+        return v instanceof Number ? ((Number) v).longValue() : fallback;
+    }
+
+    private static long clampLong(long value, long min, long max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static String formatMillis(long millis) {
+        try {
+            return new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+                    .format(new Date(millis));
+        } catch (Exception e) {
+            return String.valueOf(millis);
+        }
+    }
+
+    /** Aba Hub: controles das automacoes portadas do PokeIdle Hub e status do Passe. */
+    private void buildHubTab(LinearLayout content) {
+        if (hubRuntime == null) return;
+        HubStore store = hubRuntime.store();
+        Map<String, Object> g = store.getGlobal();
+        final boolean enabled = boolVal(g, "enabled", false);
+        final long intervalMs = clampLong(longVal(g, "intervalMs", 800L), 150L, 5000L);
+        final boolean potencial = boolVal(g, "hub_potencial", true);
+        final boolean passeOn = boolVal(g, "hub_passe_auto", false);
+
+        TextView credit = Ui.text(this, getString(R.string.hub_credit), 9.5f, Ui.LABEL, false);
+        credit.setPadding(0, dp(10), 0, 0);
+        credit.setLineSpacing(dp(1), 1f);
+        content.addView(credit);
+
+        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capLp.topMargin = dp(8);
+        content.addView(buildToggleRow(getString(R.string.hub_auto_capture_title),
+                getString(R.string.hub_auto_capture_sub_on), getString(R.string.hub_auto_capture_sub_off),
+                getString(R.string.hub_auto_capture_desc_on), getString(R.string.hub_auto_capture_desc_off),
+                enabled, () -> {
+                    hubRuntime.setGlobal(Collections.singletonMap("enabled", !enabled));
+                    rebuildDrawer();
+                }), capLp);
+
+        LinearLayout.LayoutParams intLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        intLp.topMargin = dp(8);
+        content.addView(buildHubIntervalRow(intervalMs), intLp);
+
+        LinearLayout.LayoutParams potLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        potLp.topMargin = dp(8);
+        content.addView(buildToggleRow(getString(R.string.hub_potencial_title),
+                getString(R.string.hub_potencial_sub_on), getString(R.string.hub_potencial_sub_off),
+                getString(R.string.hub_potencial_desc_on), getString(R.string.hub_potencial_desc_off),
+                potencial, () -> {
+                    hubRuntime.setGlobal(Collections.singletonMap("hub_potencial", !potencial));
+                    rebuildDrawer();
+                }), potLp);
+
+        LinearLayout.LayoutParams passeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        passeLp.topMargin = dp(8);
+        content.addView(buildToggleRow(getString(R.string.hub_passe_title),
+                getString(R.string.hub_passe_sub_on), getString(R.string.hub_passe_sub_off),
+                getString(R.string.hub_passe_desc_on), getString(R.string.hub_passe_desc_off),
+                passeOn, () -> {
+                    if (!passeOn) {
+                        hubRuntime.setGlobal(Collections.singletonMap("hub_passe_auto", true));
+                        hubRuntime.resetPasseProxima(panes);
+                    } else {
+                        hubRuntime.setGlobal(Collections.singletonMap("hub_passe_auto", false));
+                    }
+                    rebuildDrawer();
+                }), passeLp);
+
+        // Status do Passe por tela (ultimo resgate e proxima tentativa).
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setBackground(Ui.solid(this, 0x0CFFFFFF, 13f, 1f, 0x16FFFFFF));
+        statusCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        TextView statusTitle = Ui.text(this, getString(R.string.hub_passe_status_title), 11f,
+                Ui.TITLE, true);
+        statusCard.addView(statusTitle);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < panes; i++) {
+            Map<String, Object> p = store.getPaneOnly(i);
+            String lastText = null;
+            Object rawUltimo = p == null ? null : p.get("passe_ultimo");
+            if (rawUltimo instanceof Map) {
+                Map<?, ?> u = (Map<?, ?>) rawUltimo;
+                Object quando = u.get("quando");
+                if (quando instanceof Number) {
+                    Object texto = u.get("texto");
+                    String txt = texto == null ? "" : String.valueOf(texto);
+                    lastText = getString(R.string.hub_passe_last,
+                            formatMillis(((Number) quando).longValue()), txt);
+                }
+            }
+            String nextText = null;
+            long proxima = longVal(p, "passe_proxima", 0L);
+            if (proxima > now) {
+                nextText = getString(R.string.hub_passe_next, formatMillis(proxima));
+            }
+            String details;
+            if (lastText == null && nextText == null) {
+                details = getString(R.string.hub_passe_none);
+            } else if (lastText != null && nextText != null) {
+                details = lastText + " \u00b7 " + nextText;
+            } else {
+                details = lastText != null ? lastText : nextText;
+            }
+            String nome = displayName(i);
+            SpannableStringBuilder sb = new SpannableStringBuilder();
+            sb.append(nome);
+            sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.append(": ").append(details);
+            TextView line = Ui.text(this, sb.toString(), 10.5f, Ui.TEXT2, false);
+            line.setPadding(0, dp(5), 0, 0);
+            statusCard.addView(line);
+        }
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stLp.topMargin = dp(8);
+        content.addView(statusCard, stLp);
+
+        TextView cockpit = Ui.clickable(this, getString(R.string.hub_open_cockpit), 13.5f,
+                Color.WHITE, true, Ui.ripple(Ui.gradient(this,
+                        new int[]{0xFF5B8CFF, 0xFF7C5CFF},
+                        GradientDrawable.Orientation.LEFT_RIGHT, 13f, 0, 0)), 48);
+        cockpit.setMinHeight(dp(48));
+        cockpit.setPadding(dp(12), dp(10), dp(12), dp(10));
+        cockpit.setOnClickListener(v -> {
+            setDrawerOpen(false);
+            try {
+                startActivity(new Intent(MainActivity.this, CockpitActivity.class));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, R.string.cockpit_title, Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ckLp.topMargin = dp(10);
+        content.addView(cockpit, ckLp);
+
+        TextView hubHint = Ui.text(this, getString(R.string.hub_hint), 10f, Ui.TEXT2, false);
+        hubHint.setPadding(dp(10), dp(6), dp(10), dp(6));
+        hubHint.setLineSpacing(dp(1), 1f);
+        content.addView(hubHint);
+    }
+
+    /** Linha do intervalo do Auto capturar, com passo de 50 ms entre 150 e 5000 ms. */
+    private LinearLayout buildHubIntervalRow(final long ms) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        row.setBackground(Ui.solid(this, 0x0CFFFFFF, 13f, 1f, 0x16FFFFFF));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(Ui.text(this, getString(R.string.hub_interval_title), 13.5f, Ui.TEXT, true));
+        TextView value = Ui.text(this, getString(R.string.hub_interval_value, ms), 11f,
+                Ui.GREEN_FG, true);
+        value.setPadding(0, dp(3), 0, 0);
+        texts.addView(value);
+        TextView desc = Ui.text(this, getString(R.string.hub_interval_desc), 9.5f, Ui.TEXT2, false);
+        desc.setPadding(0, dp(2), 0, 0);
+        texts.addView(desc);
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView dec = Ui.clickable(this, "\u2212", 20f, Ui.TITLE, true,
+                Ui.ripple(Ui.solid(this, Ui.BTN, 12f, 1f, Ui.BTN_STROKE)), 44);
+        dec.setMinWidth(dp(44));
+        dec.setContentDescription(getString(R.string.hub_desc_dec));
+        dec.setOnClickListener(v -> changeHubInterval(ms, -50L));
+        LinearLayout.LayoutParams decLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        decLp.leftMargin = dp(6);
+        row.addView(dec, decLp);
+
+        TextView inc = Ui.clickable(this, "+", 20f, Ui.TITLE, true,
+                Ui.ripple(Ui.solid(this, Ui.BTN, 12f, 1f, Ui.BTN_STROKE)), 44);
+        inc.setMinWidth(dp(44));
+        inc.setContentDescription(getString(R.string.hub_desc_inc));
+        inc.setOnClickListener(v -> changeHubInterval(ms, 50L));
+        LinearLayout.LayoutParams incLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        incLp.leftMargin = dp(6);
+        row.addView(inc, incLp);
+        return row;
+    }
+
+    private void changeHubInterval(long ms, long delta) {
+        if (hubRuntime == null) return;
+        long base = Math.round(ms / 50.0) * 50L;
+        long next = clampLong(base + delta, 150L, 5000L);
+        if (next == ms) return;
+        hubRuntime.setGlobal(Collections.singletonMap("intervalMs", next));
+        rebuildDrawer();
     }
 
     /** Linha global com titulo, subtitulo e switch em pilula (AFK, mute, alertas). */
