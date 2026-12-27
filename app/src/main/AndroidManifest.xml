@@ -33,6 +33,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CockpitActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:exported="false"
+            android:label="@string/cockpit_title"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.IdleLune"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".KeepAliveService"
             android:exported="false"

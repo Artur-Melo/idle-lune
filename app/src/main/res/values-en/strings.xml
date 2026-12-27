@@ -140,4 +140,11 @@
     <string name="source_usb">USB</string>
     <string name="source_wireless">wireless</string>
     <string name="source_other">cable</string>
+
+    <string name="cockpit_title">Rotom Sniper Cockpit</string>
+    <string name="cockpit_back">Back</string>
+    <string name="cockpit_saved">Exported to %1$s</string>
+    <string name="cockpit_save_failed">Could not export the file</string>
+    <string name="cockpit_js_ok">OK</string>
+    <string name="cockpit_js_cancel">Cancel</string>
 </resources>

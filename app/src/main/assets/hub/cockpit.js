@@ -1,3 +1,6 @@
+// Porte Idle Lune (PokeIdle Hub v1.0.5, autor joaovitorbogo, porte autorizado em 26/12/2026).
+// Adaptacoes: VIP pelo valor booleano; exportacao via bridge nativa (cockpit.saveTextFile);
+// CLEAR_SNIPER_LOGS nao propaga para todas as telas; ids de aba 0-based no sendToActiveTab.
 // PokéIdle Auto-Sniper — Cockpit Controller v1.4.0
 // Interface Standalone baseada 100% no Design System Oficial do PokéIdle
 
@@ -877,6 +880,8 @@ document.addEventListener('DOMContentLoaded', () => {
         chrome.storage.local.set({ rotom_sniper_logs: [] });
       }
     }
+    // Logs sao por tela: o storage.set acima ja limpou apenas a tela selecionada no seletor.
+    if (message.action === 'CLEAR_SNIPER_LOGS') return;
 
     // 2. Dispara mensagem diretamente para TODAS as abas abertas do PokéIdle (independente de janela)
     if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
@@ -884,7 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (Array.isArray(tabs)) {
           tabs.forEach(t => {
             const isPokeidle = t && t.url && (t.url.includes('pokeidle.io') || t.url.includes('pokeidle'));
-            if (isPokeidle && t.id) {
+            if (isPokeidle && t.id !== undefined && t.id !== null) {
               chrome.tabs.sendMessage(t.id, message, () => {
                 if (chrome.runtime && chrome.runtime.lastError) {}
               });
@@ -1036,7 +1041,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.registerRotomNames(result.rotom_items_names);
       }
       if (result.rotom_player_vip !== undefined) {
-        isPlayerVip = true;
+        isPlayerVip = Boolean(result.rotom_player_vip);
         updateSlotsDisplay();
       }
       if (result.rotom_sniper_enabled !== undefined) {
@@ -1106,7 +1111,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (areaName !== 'local') return;
 
       if (changes.rotom_player_vip !== undefined) {
-        isPlayerVip = true;
+        isPlayerVip = Boolean(changes.rotom_player_vip.newValue);
         updateSlotsDisplay();
         renderRules();
       }
@@ -1199,10 +1204,16 @@ document.addEventListener('DOMContentLoaded', () => {
       chrome.storage.local.get(CFG_KEYS, (res) => {
         const data = { app: 'rotom-sniper', version: 1, exportedAt: new Date().toISOString() };
         CFG_KEYS.forEach(k => { if (res[k] !== undefined) data[k] = res[k]; });
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const nome = 'rotom-sniper-config-' + new Date().toISOString().slice(0, 10) + '.json';
+        const texto = JSON.stringify(data, null, 2);
+        if (window.__ilHub && typeof window.__ilHub.saveTextFile === 'function') {
+          window.__ilHub.saveTextFile(nome, texto);
+          return;
+        }
+        const blob = new Blob([texto], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'rotom-sniper-config-' + new Date().toISOString().slice(0, 10) + '.json';
+        a.download = nome;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
