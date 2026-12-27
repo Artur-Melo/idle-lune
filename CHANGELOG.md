@@ -4,6 +4,32 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.5.0] — 2026-12-26
+
+### PokeIdle Hub portado (com crédito ao autor)
+- Porte embutido do **PokeIdle Hub v1.0.5** (extensão de joaovitorbogo, porte autorizado
+  pelo autor; veja `THIRD_PARTY_NOTICES.md`): **Auto capturar**, **Auto Hunt**, **Rotom
+  Sniper** (com **Cockpit** próprio em paisagem e seletor de tela), **Potencial**, `/rate` e
+  **Resgate do Passe** (opt-in, padrão desligado).
+- **Aba "Hub"** no menu: toggles de Auto capturar, Potencial e Resgate do Passe, intervalo do
+  Auto capturar (150–5000 ms, passo de 50 ms), status do Passe por tela (último resgate e
+  próxima tentativa) e botão para abrir o Cockpit.
+- **Cockpit do Rotom Sniper** em atividade própria (paisagem, barra Voltar + título):
+  WebView local via `WebViewAssetLoader`, exportar/importar configuração JSON (exporta para
+  `Download/IdleLune/`), saldo, anúncios, logs do Sniper e regras por tela.
+- **Dados separados por tela** (saldo, anúncios, logs do Sniper, Passe) e **globais**
+  (toggles, regras do Sniper, catálogos), persistidos em `hub_storage.json` (escrita atômica
+  com debounce).
+- Bridge própria: `WebMessageListener` restrito às origens do PokeIdle e do Cockpit, com
+  fallback `addJavascriptInterface` + token aleatório por tela; scripts injetados só nas telas
+  do PokeIdle (document-start).
+- **Voto automático fica fora** desta versão (sem `voto/*`, sem acesso a `idlehub.io`).
+- Scripts `standby.js`, dados existentes, perfis e logins preservados.
+
+### Testes e documentação
+- Testes JVM novos para `HubJson`, `HubStore`, `HubPersistence`, `HubProtocol`, `HubBundle` e
+  `HubJs`; textos pt/en novos; README, ARCHITECTURE, PRIVACY, THIRD_PARTY_NOTICES e D-037.
+
 ## [1.4.0] — 2026-12-26
 
 ### Vigia automático e recuperação

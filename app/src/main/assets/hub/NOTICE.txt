@@ -1,0 +1,35 @@
+PokeIdle Hub v1.0.5 — porte embutido no Idle Lune
+====================================================
+
+Origem: extensao Chrome "PokeIdle Hub" (ID knojfddobegkclaiiikgbihdbbagdaoc),
+autoria de joaovitorbogo.
+
+Autorizacao: porte e adaptacao autorizados pelo autor em 26/12/2026
+(conforme informado pelo usuario).
+
+Arquivos derivados (nesta pasta):
+  hook.js, game.js, ritmo.js, engine.js, geo.js, ui.js, auto.js, items_db.js,
+  injected.js, capture.js, potencial.js, rate.js, mercado.js, passe.js,
+  hub-boot.js, ui.css, potencial.css, rate.css, cockpit.html, cockpit.js
+
+Modificacoes feitas no porte:
+  - execucao em document-start por bundle nativo unico (sem chrome.scripting/getURL);
+  - loops criticos via requestAnimationFrame do shim (__ilHubEvery/__ilHubAfter/__ilHubCancel);
+  - remocao do bloco anti-inatividade e das auto-injecoes de rate/mercado;
+  - Potencial ligado/desligado dinamicamente pelo toggle hub_potencial;
+  - chrome.storage/runtime/tabs sobre o protocolo nativo do Idle Lune;
+  - exportacao da configuracao do Cockpit por saveTextFile nativo;
+  - VIP do Cockpit lido pelo valor booleano;
+  - limpeza de logs do Sniper restrita a tela selecionada.
+
+Licenca: a extensao original nao declara licenca explicita; o codigo de terceiros
+e mantido com credito e uso restrito ao que foi autorizado pelo autor.
+
+Codigo proprio do Idle Lune (MIT), nao derivado da extensao:
+  hub-shim.js, hub-cockpit.js, HubStore, HubPersistence, HubProtocol,
+  HubRuntime, HubBundle, HubJs e CockpitActivity.
+
+Nao portados: voto automatico (voto/jogo.js, voto/idlehub.js), background.js,
+popup.*, loja/ e icones.
+
+Detalhes completos: THIRD_PARTY_NOTICES.md na raiz do repositorio.

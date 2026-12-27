@@ -14,6 +14,29 @@ bibliotecas de terceiros:
 O texto da Apache License 2.0 está disponível em
 https://www.apache.org/licenses/LICENSE-2.0 e é incluído nos artefatos AAR/Maven originais.
 
+## PokeIdle Hub (porte embutido)
+
+- **PokeIdle Hub v1.0.5** — extensão Chrome `knojfddobegkclaiiikgbihdbbagdaoc`, autoria de
+  **joaovitorbogo**. O porte e a adaptação embutidos no Idle Lune foram autorizados pelo autor
+  em 26/12/2026 (conforme informado pelo usuário).
+- Arquivos derivados em `app/src/main/assets/hub/`: `hook.js`, `game.js`, `ritmo.js`,
+  `engine.js`, `geo.js`, `ui.js`, `auto.js`, `items_db.js`, `injected.js`, `capture.js`,
+  `potencial.js`, `rate.js`, `mercado.js`, `passe.js`, `hub-boot.js`, `ui.css`,
+  `potencial.css`, `rate.css`, `cockpit.html` e `cockpit.js`.
+- Modificações feitas no porte: execução em document-start (bundle nativo único, sem
+  `chrome.scripting`/`getURL`), loops críticos via `requestAnimationFrame` do shim
+  (`__ilHubEvery`/`__ilHubAfter`/`__ilHubCancel`), remoção do bloco anti-inatividade e das
+  auto-injeções, Potencial ligado/desligado dinamicamente, bridge `chrome.storage`/`runtime`/
+  `tabs` sobre o protocolo nativo do Idle Lune, exportação da configuração do Cockpit por
+  `saveTextFile` nativo, VIP do Cockpit lido pelo valor booleano e limpeza de logs do Sniper
+  restrita à tela selecionada.
+- A licença original não foi declarada explicitamente pela extensão; o código de terceiros é
+  mantido com crédito e seu uso fica restrito ao que foi autorizado pelo autor.
+- `hub-shim.js`, `hub-cockpit.js`, `HubStore`, `HubPersistence`, `HubProtocol`, `HubRuntime`,
+  `HubBundle`, `HubJs` e `CockpitActivity` são código próprio do Idle Lune (MIT).
+- Não foram portados: voto automático (`voto/jogo.js`, `voto/idlehub.js`), `background.js`,
+  `popup.*`, `loja/` e ícones.
+
 ## Testes
 
 - **JUnit 4** (`junit:junit:4.13.2`) — licença Eclipse Public License 1.0.

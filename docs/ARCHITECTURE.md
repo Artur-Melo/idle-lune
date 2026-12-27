@@ -124,6 +124,50 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
   o monitor de conectividade do sistema (`NetworkCallback`, permissão
   `ACCESS_NETWORK_STATE`) usado para retentar telas quando a rede volta.
 
+## Hub (PokeIdle Hub portado)
+
+- **`HubStore` / `HubPersistence`**: estado do Hub em `filesDir/hub_storage.json`, com bucket
+  `global` (toggles, regras do Sniper, catálogos) e `panes[0..7]` (saldo, anúncios, logs do
+  Sniper, Passe e afins), whitelist de chaves (`enabled`, `intervalMs`, prefixos `rotom_`,
+  `pip_`, `hub_`, `passe_`), escrita atômica (tmp + fsync + rename) com debounce de 250 ms e
+  `flush` em `onStop`/`onDestroy`; arquivo corrompido é preservado como `.bad`. A gravação de
+  `rotom_sniper_rules` usa `ruleBought` atômico.
+- **`HubProtocol`** (sem Android, testável em JVM): ops `storage.get/set/remove/clear`,
+  `runtime.sendMessage`, `tabs.query/sendMessage`, `sniper.ruleBought`,
+  `cockpit.saveTextFile`, `cockpit.setPane` e `ping`, com ACL por papel: o Pane fica restrito
+  ao bucket da própria tela; o Cockpit escolhe a tela pelo campo `pane` (0..255). Broadcasts
+  globais saem antes dos broadcasts por tela.
+- **`HubRuntime`** (singleton do processo): registra `WebMessageListener` `IdleLuneHub`
+  restrito a `https://pokeidle.io` (telas) e `https://appassets.androidplatform.net`
+  (Cockpit); rejeita `!isMainFrame` e reconfere `sourceOrigin`. Sem suporte ao recurso, cai
+  para `addJavascriptInterface` `IdleLuneHubFallback` com token aleatório de 32 hex por tela
+  (comparação em tempo constante). Entrega broadcasts `{type:"storage", pane, changes}` via
+  `evaluateJavascript` sempre na thread principal. Expõe ainda `tabsQuery` (ordenado por
+  índice: `{id, url, active, title}`), `tabsSendMessage` (via
+  `window.__ilHub.dispatchRawRuntimeMessage`), `saveTextFile` e os controles da aba Hub
+  (`setGlobal`, `resetPasseProxima`, `setChangeListener`).
+- **`HubBundle`**: monta um bundle único (`hub-shim.js` + correções + JS/CSS do Hub)
+  registrado em document-start por `MainActivity.installHubScripts` apenas para hosts
+  `pokeidle.io`/`*.pokeidle.io`; o próprio bundle tem guarda de frame principal e executa
+  core/idle em IIFE. Loops críticos usam `requestAnimationFrame` via
+  `__ilHubEvery`/`__ilHubAfter`/`__ilHubCancel`; `__ilHub` expõe storage/runtime/tabs e
+  `setPane`. `standby.js` continua separado e inalterado.
+- **`CockpitActivity`**: atividade própria em paisagem (`sensorLandscape`), barra Voltar +
+  título, WebView endurecida servindo `assets/hub/cockpit.html` por `WebViewAssetLoader` em
+  `https://appassets.androidplatform.net`; `hub-token.js` é interceptado em
+  `shouldInterceptRequest` para entregar o token do fallback (ou `null` no WebMessage).
+  `WebChromeClient` cuida de alert/confirm/prompt e do seletor de arquivo (importar JSON);
+  exportar grava em `Download/IdleLune/` via `MediaStore.Downloads` (API 29+) ou em
+  `getExternalFilesDir(DOWNLOADS)/IdleLune` (API 28). Seletor de tela em `hub-cockpit.js`
+  chama `chrome.tabs.query` e `__ilHub.setPane`, recarregando os dados da tela.
+- **Aba Hub nativa** (`MainActivity.buildHubTab`): Auto capturar (`enabled`), intervalo
+  (`intervalMs`, 150–5000 ms), Potencial (`hub_potencial`), Resgate do Passe
+  (`hub_passe_auto`, opt-in) e status por tela (`passe_ultimo`/`passe_proxima`). O
+  `changeListener` do runtime atualiza a aba aberta com throttle de 400 ms.
+- **Chaves por tela x globais:** saldo, anúncios, logs do Sniper e Passe são por tela;
+  toggles, regras do Sniper e catálogos são globais. Voto automático (`voto/*`,
+  `idlehub.io`) não foi portado.
+
 ## Preferências
 
 - `idlelune_prefs`: `panes`, `active`, `url_<i>`, `handle_y`, `afk_24_7`, `perf_mode`,
@@ -137,5 +181,6 @@ runtime (`androidx.webkit:webkit`). Não há backend nem SDK de terceiros.
 - Release: R8 + `shrinkResources`; sem `keystore.properties` o APK sai sem assinatura.
 - `applicationId` padrão `app.idlelune`, sobrescrito por `-PappId=` ou `appId` no
   `keystore.properties` local.
-- Testes JVM em `app/src/test` cobrem `Games.java`, `PerfMode.java`, `WatchdogPolicy.java` e
-  `HealthRules.java`.
+- Testes JVM em `app/src/test` cobrem `Games.java`, `PerfMode.java`, `WatchdogPolicy.java`,
+  `HealthRules.java`, `HubJson.java`, `HubStore.java`, `HubPersistence.java`,
+  `HubProtocol.java`, `HubBundle.java` e `HubJs.java`.

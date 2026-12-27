@@ -30,6 +30,13 @@ em segundo plano. Pensado para rodar 24/7 em um aparelho dedicado.
 - **Alertas de saúde** (toggle no menu): notificações locais para aparelho quente
   (≥ 43,0 °C ou estado térmico severo), carga interrompida (3 checagens na tomada sem
   carregar), tela sem resposta e tela que não carrega após 3 tentativas.
+- **PokeIdle Hub embutido (PokeIdle I.O)**: porte do **PokeIdle Hub v1.0.5** de
+  joaovitorbogo, autorizado pelo autor (veja [Avisos de terceiros](THIRD_PARTY_NOTICES.md)):
+  Auto capturar (intervalo ajustável de 150 a 5000 ms), Auto Hunt, Rotom Sniper com
+  **Cockpit** próprio em paisagem e seletor de tela (saldo, anúncios, logs, regras, exportar/
+  importar JSON), Potencial, `/rate` e Resgate do Passe (opt-in). Tudo controlado pela nova
+  aba **Hub** no menu; dados das contas separados por tela e persistidos no aparelho. O voto
+  automático fica fora desta versão.
 - **Serviço de primeiro plano** com wake lock parcial e notificação persistente.
 - **Aba Saúde**: temperatura da bateria, estado térmico, nível/carga, FPS da tela ativa e
   tempo online.
@@ -102,6 +109,10 @@ código:
   aparelho; para economizar bateria, reduza o brilho do sistema. Desligue o toggle no menu
   para a tela voltar a apagar pelo tempo de bloqueio do aparelho.
 - A aba **Saúde** mostra bateria, temperatura, estado térmico, FPS e tempo online.
+- A aba **Hub** liga/desliga o Auto capturar, ajusta o intervalo, o Potencial e o Resgate do
+  Passe, mostra o status do Passe por tela e abre o **Cockpit do Rotom Sniper** (em paisagem)
+  para escolher qual tela ver/editar e exportar ou importar a configuração em JSON. Auto Hunt
+  e o painel "Onde caçar?" aparecem dentro do jogo, ao lado do Pokémon em campo.
 - Se uma tela travar, ficar sem rede ou o site falhar, o vigia tenta recarregá-la sozinho
   (com backoff); com os alertas ligados, uma notificação avisa quando o aparelho esquenta,
   a carga para ou uma tela não responde.
@@ -110,8 +121,10 @@ código:
 
 - **Uso não oficial e risco de banimento.** O app injeta um script (veja
   `app/src/main/assets/standby.js`) que mantém as telas "visíveis" e com foco para que os
-  jogos não pausem. Isso pode contrariar os termos de uso dos jogos e resultar em suspensão
-  ou banimento de contas. Use por sua conta e risco e prefira contas que você pode perder.
+  jogos não pausem, e nas telas do PokeIdle I.O injeta o bundle do PokeIdle Hub portado
+  (`app/src/main/assets/hub/`, créditos e modificações em `THIRD_PARTY_NOTICES.md`). Isso pode
+  contrariar os termos de uso dos jogos e resultar em suspensão ou banimento de contas. Use
+  por sua conta e risco e prefira contas que você pode perder.
 - **Uso 24/7 com carregador** aquece o aparelho e desgasta a bateria. Monitore a aba Saúde,
   use proteção de bateria/limite de carga quando disponível e não deixe o aparelho
   abafado.
