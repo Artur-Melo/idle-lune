@@ -183,8 +183,8 @@ public class HubBundleTest {
         // Dentro do app o toast vai pela pilula nativa (uma linha, sem bloquear toques).
         assertTrue(injected.contains("typeof window.__ilHub.notify === 'function'"));
         assertTrue(injected.contains("window.__ilHub.notify(title, message, type);"));
-        // Fallback in-page compacto: rodape, uma linha com reticencias, ate 2 avisos.
-        assertTrue(injected.contains("bottom: 12px"));
+        // Fallback in-page compacto: topo, uma linha com reticencias, ate 2 avisos.
+        assertTrue(injected.contains("top: 6px"));
         assertTrue(injected.contains("text-overflow: ellipsis"));
         assertTrue(injected.contains("while (container.children.length >= 2)"));
         assertFalse(injected.contains("max-width: 330px"));

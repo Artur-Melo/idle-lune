@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
         if (isDrawerOpen() && drawerTab == TAB_HUB) rebuildDrawer();
     };
 
-    // Aviso compacto do Sniper/Extensao (HUD): pilula de uma linha no rodape, sem bloquear toques.
+    // Aviso compacto do Sniper/Extensao (HUD): pilula de uma linha no topo, sem bloquear toques.
     private LinearLayout hubHud;
     private View hubHudDot;
     private TextView hubHudText;
@@ -542,12 +542,13 @@ public class MainActivity extends Activity {
         drawer.setElevation(dp(14));
         root.addView(drawer);
 
-        // Pilula de aviso do Sniper (HUD compacto): canto inferior central, uma linha com
-        // reticencias, some sozinha e nao intercepta toques (vai por cima do WebView ativo).
+        // Pilula de aviso do Sniper (HUD compacto): topo central (na faixa acima do cabecalho
+        // do jogo), uma linha com reticencias, some sozinha e nao intercepta toques (vai por
+        // cima do WebView ativo).
         hubHud = new LinearLayout(this);
         hubHud.setOrientation(LinearLayout.HORIZONTAL);
         hubHud.setGravity(Gravity.CENTER_VERTICAL);
-        hubHud.setPadding(dp(10), dp(5), dp(12), dp(5));
+        hubHud.setPadding(dp(10), dp(4), dp(12), dp(4));
         hubHud.setBackground(Ui.solid(this, 0xF20B1220, 16f, 1f, Ui.PANEL_STROKE));
         hubHud.setElevation(dp(20));
         hubHud.setClickable(false);
@@ -558,7 +559,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
         dotLp.rightMargin = dp(7);
         hubHud.addView(hubHudDot, dotLp);
-        hubHudText = Ui.text(this, "", 11f, Ui.TEXT, true);
+        hubHudText = Ui.text(this, "", 10.5f, Ui.TEXT, true);
         hubHudText.setSingleLine(true);
         hubHudText.setEllipsize(TextUtils.TruncateAt.END);
         hubHudText.setClickable(false);
@@ -568,11 +569,11 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hudLp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        hudLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         hudLp.addRule(RelativeLayout.CENTER_HORIZONTAL);
         hudLp.leftMargin = dp(12);
         hudLp.rightMargin = dp(12);
-        hudLp.bottomMargin = dp(14);
+        hudLp.topMargin = dp(5);
         root.addView(hubHud, hudLp);
 
         setContentView(root);
@@ -588,7 +589,7 @@ public class MainActivity extends Activity {
         return 0xFF8FB2FF;
     }
 
-    /** Mostra o aviso compacto no rodape; chamado na thread principal pelo HubRuntime. */
+    /** Mostra o aviso compacto no topo; chamado na thread principal pelo HubRuntime. */
     private void showHubHud(int paneIdx, String title, String message, String kind) {
         if (hubHud == null || isFinishing()) return;
         String t = title == null ? "" : title.trim();

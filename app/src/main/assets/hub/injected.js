@@ -107,7 +107,7 @@
   // =========================================================================
   // No Idle Lune o aviso vai para a pilula nativa do app (window.__ilHub.notify), visivel na
   // tela ativa mesmo quando o disparo veio de outra tela. Sem a bridge (ex.: extensao original
-  // no navegador), cai no fallback compacto abaixo: uma linha, no rodape, sem bloquear toques.
+  // no navegador), cai no fallback compacto abaixo: uma linha, no topo, sem bloquear toques.
   function ensureRotomToastContainer() {
     let container = document.getElementById('rotom-hud-toasts');
     if (!container) {
@@ -116,7 +116,7 @@
       container.style.cssText = [
         'position: fixed',
         'left: 50%',
-        'bottom: 12px',
+        'top: 6px',
         'transform: translateX(-50%)',
         'z-index: 9999999',
         'display: flex',
@@ -147,7 +147,7 @@
       lastToastKey = toastKey;
       lastToastTime = now;
 
-      // Dentro do Idle Lune: pilula nativa no rodape do app (nao bloqueia toques e aparece
+      // Dentro do Idle Lune: pilula nativa no topo do app (nao bloqueia toques e aparece
       // na tela ativa mesmo se o disparo veio de outra tela).
       if (window.__ilHub && typeof window.__ilHub.notify === 'function') {
         window.__ilHub.notify(title, message, type);
