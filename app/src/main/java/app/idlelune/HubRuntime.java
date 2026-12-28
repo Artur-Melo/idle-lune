@@ -47,6 +47,11 @@ final class HubRuntime {
         String saveTextFile(String filename, String content);
     }
 
+    interface HudListener {
+        /** Aviso compacto vindo de uma tela (pane) do jogo. Sempre chamado na thread principal. */
+        void onHud(int pane, String title, String message, String kind);
+    }
+
     enum BridgeKind { WEB_MESSAGE, JS_INTERFACE, NONE }
 
     private static final class PaneEntry {
@@ -78,6 +83,7 @@ final class HubRuntime {
     private String cockpitFallbackToken;
     private BridgeKind paneBridgeKind = BridgeKind.NONE;
     private FileSaver fileSaver;
+    private HudListener hudListener;
     private Runnable changeListener;
     private final HubProtocol.Host host = new RuntimeHost();
 
@@ -272,6 +278,18 @@ final class HubRuntime {
     void clearFileSaver(FileSaver saver) {
         synchronized (lock) {
             if (fileSaver == saver) fileSaver = null;
+        }
+    }
+
+    void setHudListener(HudListener listener) {
+        synchronized (lock) {
+            hudListener = listener;
+        }
+    }
+
+    void clearHudListener(HudListener listener) {
+        synchronized (lock) {
+            if (hudListener == listener) hudListener = null;
         }
     }
 
@@ -560,6 +578,25 @@ final class HubRuntime {
                 Log.w(TAG, "Falha ao salvar arquivo do Cockpit", e);
                 return null;
             }
+        }
+
+        @Override
+        public void notify(final int pane, final String title, final String message, final String kind) {
+            final HudListener listener;
+            synchronized (lock) {
+                listener = hudListener;
+            }
+            if (listener == null) return;
+            runOnMain(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        listener.onHud(pane, title, message, kind);
+                    } catch (Exception e) {
+                        Log.w(TAG, "Falha ao exibir aviso do Sniper", e);
+                    }
+                }
+            });
         }
     }
 }

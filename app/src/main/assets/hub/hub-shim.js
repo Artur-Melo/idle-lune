@@ -420,6 +420,22 @@
       return res && res.path ? res.path : null;
     });
   };
+  // Aviso compacto do Sniper/Extensao no app (pilula nativa no rodape, sem bloquear toques).
+  hub.notify = function (title, message, kind) {
+    try {
+      return req('ui.notify', {
+        title: String(title == null ? '' : title),
+        message: String(message == null ? '' : message),
+        kind: String(kind == null ? '' : kind)
+      }).then(function (res) {
+        return Boolean(res && res.shown);
+      }).catch(function () {
+        return false;
+      });
+    } catch (e) {
+      return null;
+    }
+  };
   try {
     Object.defineProperty(hub, 'selectedPane', {
       enumerable: true,

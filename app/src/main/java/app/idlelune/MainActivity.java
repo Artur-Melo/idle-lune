@@ -176,6 +176,22 @@ public class MainActivity extends Activity {
         if (isDrawerOpen() && drawerTab == TAB_HUB) rebuildDrawer();
     };
 
+    // Aviso compacto do Sniper/Extensao (HUD): pilula de uma linha no rodape, sem bloquear toques.
+    private LinearLayout hubHud;
+    private View hubHudDot;
+    private TextView hubHudText;
+    private String lastHubHudKey = "";
+    private long lastHubHudAt = 0L;
+    private final HubRuntime.HudListener hubHudListener = (pane, title, message, kind) ->
+            showHubHud(pane, title, message, kind);
+    private final Runnable hubHudHide = () -> {
+        if (hubHud == null) return;
+        hubHud.animate().cancel();
+        hubHud.animate().alpha(0f).setDuration(180).withEndAction(() -> {
+            if (hubHud != null && hubHud.getAlpha() == 0f) hubHud.setVisibility(View.GONE);
+        }).start();
+    };
+
     /** Estado de execucao de cada tela para o vigia, status e pausa. */
     private static final class PaneRuntime {
         PaneStatus status = PaneStatus.LOADING;
@@ -526,8 +542,81 @@ public class MainActivity extends Activity {
         drawer.setElevation(dp(14));
         root.addView(drawer);
 
+        // Pilula de aviso do Sniper (HUD compacto): canto inferior central, uma linha com
+        // reticencias, some sozinha e nao intercepta toques (vai por cima do WebView ativo).
+        hubHud = new LinearLayout(this);
+        hubHud.setOrientation(LinearLayout.HORIZONTAL);
+        hubHud.setGravity(Gravity.CENTER_VERTICAL);
+        hubHud.setPadding(dp(10), dp(5), dp(12), dp(5));
+        hubHud.setBackground(Ui.solid(this, 0xF20B1220, 16f, 1f, Ui.PANEL_STROKE));
+        hubHud.setElevation(dp(20));
+        hubHud.setClickable(false);
+        hubHud.setFocusable(false);
+        hubHud.setLongClickable(false);
+        hubHud.setVisibility(View.GONE);
+        hubHudDot = new View(this);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dotLp.rightMargin = dp(7);
+        hubHud.addView(hubHudDot, dotLp);
+        hubHudText = Ui.text(this, "", 11f, Ui.TEXT, true);
+        hubHudText.setSingleLine(true);
+        hubHudText.setEllipsize(TextUtils.TruncateAt.END);
+        hubHudText.setClickable(false);
+        hubHudText.setFocusable(false);
+        hubHudText.setLongClickable(false);
+        hubHud.addView(hubHudText, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        RelativeLayout.LayoutParams hudLp = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hudLp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        hudLp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        hudLp.leftMargin = dp(12);
+        hudLp.rightMargin = dp(12);
+        hudLp.bottomMargin = dp(14);
+        root.addView(hubHud, hudLp);
+
         setContentView(root);
         rebuildDrawer();
+    }
+
+    /** Cor de destaque por severidade do aviso (mesmos tons da paleta do Painel Noturno). */
+    private static int hudAccent(String kind) {
+        if ("success".equals(kind) || "confirmed".equals(kind)) return 0xFF34D399;
+        if ("shiny".equals(kind)) return 0xFFF2C14E;
+        if ("warning".equals(kind) || "slot_limit".equals(kind) || "scheduled".equals(kind)) return 0xFFF0A03C;
+        if ("error".equals(kind) || "rejected".equals(kind)) return 0xFFF87171;
+        return 0xFF8FB2FF;
+    }
+
+    /** Mostra o aviso compacto no rodape; chamado na thread principal pelo HubRuntime. */
+    private void showHubHud(int paneIdx, String title, String message, String kind) {
+        if (hubHud == null || isFinishing()) return;
+        String t = title == null ? "" : title.trim();
+        String m = message == null ? "" : message.trim();
+        if (t.isEmpty() && m.isEmpty()) return;
+        long now = SystemClock.uptimeMillis();
+        String key = kind + "|" + t + "|" + m;
+        if (key.equals(lastHubHudKey) && now - lastHubHudAt < 1500L) return;
+        lastHubHudKey = key;
+        lastHubHudAt = now;
+
+        int accent = hudAccent(kind);
+        String paneName = (paneIdx >= 0 && paneIdx < panes)
+                ? displayName(paneIdx) : getString(R.string.pane_label, Math.max(0, paneIdx) + 1);
+        StringBuilder line = new StringBuilder();
+        if (!paneName.isEmpty()) line.append(paneName).append(" \u00B7 ");
+        if (!t.isEmpty()) line.append(t).append(" \u00B7 ");
+        line.append(m);
+
+        hubHudDot.setBackground(Ui.oval(this, accent, 0, 0));
+        hubHud.setBackground(Ui.solid(this, 0xF20B1220, 16f, 1f,
+                0x66000000 | (accent & 0x00FFFFFF)));
+        hubHudText.setText(line.toString());
+        hubHud.animate().cancel();
+        hubHud.setVisibility(View.VISIBLE);
+        hubHud.setAlpha(1f);
+        hubUiHandler.removeCallbacks(hubHudHide);
+        hubUiHandler.postDelayed(hubHudHide, 2800L);
     }
 
     private int savedHandleY() {
@@ -2161,6 +2250,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (hubRuntime != null) hubRuntime.setHudListener(hubHudListener);
         appVisible = true;
         pumpActive = true;
         bgPumpHandler.removeCallbacks(bgPumpRunnable);
@@ -2182,7 +2272,16 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
-        if (hubRuntime != null) hubRuntime.flush();
+        if (hubRuntime != null) {
+            hubRuntime.clearHudListener(hubHudListener);
+            hubRuntime.flush();
+        }
+        hubUiHandler.removeCallbacks(hubHudHide);
+        if (hubHud != null) {
+            hubHud.animate().cancel();
+            hubHud.setVisibility(View.GONE);
+            hubHud.setAlpha(0f);
+        }
         appVisible = false;
         setDrawerOpen(false);
         // App foi para segundo plano / tela apagou: telas em espera (standby) e o pump nativo
@@ -2209,11 +2308,13 @@ public class MainActivity extends Activity {
             healthView = null;
         }
         if (hubRuntime != null) {
+            hubRuntime.clearHudListener(hubHudListener);
             hubRuntime.setChangeListener(null);
             hubRuntime.detachAllPanes();
             hubRuntime.flush();
         }
         hubUiHandler.removeCallbacks(hubUiRefresh);
+        hubUiHandler.removeCallbacks(hubHudHide);
         installedHubOrigins.clear();
         for (WebView wv : new ArrayList<>(webViews)) {
             try {

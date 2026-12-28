@@ -4,6 +4,23 @@ Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.5.1] — 2026-12-28
+
+### Rotom Sniper: avisos compactos
+- Os avisos do Rotom Sniper (disparo de compra, disparo agendado, compra confirmada ou
+  recusada, captura, anúncio publicado/cancelado, saldo insuficiente etc.) deixam de ser
+  cartões grandes empilhados sobre o jogo e viram uma **pílula de uma linha** no rodapé do
+  Idle Lune: indicador colorido por tipo, texto com reticências, desaparecimento automático
+  (~2,8 s) e **sem bloquear toques**.
+- A pílula aparece na tela ativa mesmo quando o disparo veio de outra tela (mostra o nome da
+  tela de origem, ex.: `Tela 2 · DISPARANDO COMPRA · Comprando 8x ...`).
+- Nova operação de bridge `ui.notify` (somente telas PokeIdle; o Cockpit não dispara), com
+  texto higienizado para uma linha e tamanho limitado; o shim expõe `window.__ilHub.notify`.
+- Fallback in-page compacto (uma linha no rodapé, até dois avisos, sem bloquear toques)
+  quando a bridge não está disponível.
+- Mensagem de "DISPARO AGENDADO" encurtada (`<item> libera em Ns (#id)`); os detalhes
+  completos continuam nos logs do Sniper no Cockpit.
+
 ## [1.5.0] — 2026-12-26
 
 ### PokeIdle Hub portado (com crédito ao autor)

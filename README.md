@@ -35,8 +35,9 @@ em segundo plano. Pensado para rodar 24/7 em um aparelho dedicado.
   Auto capturar (intervalo ajustável de 150 a 5000 ms), Auto Hunt, Rotom Sniper com
   **Cockpit** próprio em paisagem e seletor de tela (saldo, anúncios, logs, regras, exportar/
   importar JSON), Potencial, `/rate` e Resgate do Passe (opt-in). Tudo controlado pela nova
-  aba **Hub** no menu; dados das contas separados por tela e persistidos no aparelho. O voto
-  automático fica fora desta versão.
+  aba **Hub** no menu; dados das contas separados por tela e persistidos no aparelho. Os
+  avisos do Sniper aparecem em uma pílula compacta de uma linha no rodapé, sem bloquear
+  toques e indicando a tela de origem. O voto automático fica fora desta versão.
 - **Serviço de primeiro plano** com wake lock parcial e notificação persistente.
 - **Aba Saúde**: temperatura da bateria, estado térmico, nível/carga, FPS da tela ativa e
   tempo online.

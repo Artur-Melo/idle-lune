@@ -22,7 +22,9 @@ Modificacoes feitas no porte:
     rotom_sniper_rules/rotom_sniper_config/rotom_sniper_enabled preenchidos (exportar e
     reimportar de volta);
   - VIP do Cockpit lido pelo valor booleano;
-  - limpeza de logs do Sniper restrita a tela selecionada.
+  - limpeza de logs do Sniper restrita a tela selecionada;
+  - avisos do Sniper (HUD) em pilula compacta nativa do Idle Lune (ui.notify), com
+    fallback in-page compacto de uma linha.
 
 Licenca: a extensao original nao declara licenca explicita; o codigo de terceiros
 e mantido com credito e uso restrito ao que foi autorizado pelo autor.

@@ -105,6 +105,9 @@
   // =========================================================================
   // 1. ROTOM IN-GAME HUD TOAST (Alertas Visuais Cyberdeck no Próprio Jogo)
   // =========================================================================
+  // No Idle Lune o aviso vai para a pilula nativa do app (window.__ilHub.notify), visivel na
+  // tela ativa mesmo quando o disparo veio de outra tela. Sem a bridge (ex.: extensao original
+  // no navegador), cai no fallback compacto abaixo: uma linha, no rodape, sem bloquear toques.
   function ensureRotomToastContainer() {
     let container = document.getElementById('rotom-hud-toasts');
     if (!container) {
@@ -112,18 +115,18 @@
       container.id = 'rotom-hud-toasts';
       container.style.cssText = [
         'position: fixed',
-        'top: 14px',
-        'right: 14px',
+        'left: 50%',
+        'bottom: 12px',
+        'transform: translateX(-50%)',
         'z-index: 9999999',
         'display: flex',
         'flex-direction: column',
-        'gap: 6px',
+        'align-items: center',
+        'gap: 4px',
         'pointer-events: none',
-        'font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        'max-width: 330px',
-        'width: 100%'
+        'max-width: min(88vw, 340px)'
       ].join(';');
-      document.body.appendChild(container);
+      (document.body || document.documentElement).appendChild(container);
     }
     return container;
   }
@@ -144,65 +147,63 @@
       lastToastKey = toastKey;
       lastToastTime = now;
 
-      const container = ensureRotomToastContainer();
-      const toast = document.createElement('div');
-      
-      let badgeTag = '[SNIPER]';
-      let tagBg = '#ba5ad1';
-      let tagColor = '#fff';
-
-      if (type === 'success' || type === 'confirmed') {
-        badgeTag = '[SUCESSO]';
-        tagBg = '#4e9c62';
-      } else if (type === 'warning' || type === 'slot_limit' || type === 'scheduled') {
-        badgeTag = '[AVISO]';
-        tagBg = '#f0a03c';
-        tagColor = '#4a3608';
-      } else if (type === 'error' || type === 'rejected') {
-        badgeTag = '[ERRO]';
-        tagBg = '#d8574a';
-      } else if (type === 'shiny') {
-        badgeTag = '[SHINY]';
-        tagBg = '#e2a93f';
-        tagColor = '#4a3608';
+      // Dentro do Idle Lune: pilula nativa no rodape do app (nao bloqueia toques e aparece
+      // na tela ativa mesmo se o disparo veio de outra tela).
+      if (window.__ilHub && typeof window.__ilHub.notify === 'function') {
+        window.__ilHub.notify(title, message, type);
+        return;
       }
 
+      // Fallback compacto (extensao original no navegador): uma linha com reticencias.
+      let accent = '#ba5ad1';
+      if (type === 'success' || type === 'confirmed') accent = '#34d399';
+      else if (type === 'warning' || type === 'slot_limit' || type === 'scheduled') accent = '#f0a03c';
+      else if (type === 'error' || type === 'rejected') accent = '#f87171';
+      else if (type === 'shiny') accent = '#f2c14e';
+
+      const container = ensureRotomToastContainer();
+      while (container.children.length >= 2) container.removeChild(container.firstChild);
+
+      const toast = document.createElement('div');
       toast.style.cssText = [
-        'background: linear-gradient(180deg, #914850 0 8px, #bd6951 8px calc(100% - 8px), #df824c calc(100% - 8px) 100%)',
-        'box-shadow: inset 0 0 0 2px #480e1e, inset 0 0 0 4px #f1d3b7, 0 4px 0 #722c3f, 0 10px 30px rgba(0, 0, 0, 0.75)',
-        'color: #fff6ef',
-        'padding: 8px 12px',
-        'font-family: Tahoma, Verdana, "Segoe UI", sans-serif',
-        'font-weight: 700',
-        'font-size: 11px',
-        'pointer-events: auto',
-        'border-radius: 6px',
-        'transition: all 0.2s ease',
         'display: flex',
-        'flex-direction: column',
-        'gap: 4px'
+        'align-items: center',
+        'gap: 6px',
+        'max-width: 100%',
+        'box-sizing: border-box',
+        'background: rgba(11, 18, 32, 0.94)',
+        `border: 1px solid ${accent}`,
+        'color: #f5f7ff',
+        'padding: 4px 10px',
+        'border-radius: 14px',
+        'box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55)',
+        'font-family: Tahoma, Verdana, "Segoe UI", sans-serif',
+        'font-size: 10.5px',
+        'line-height: 1.3',
+        'pointer-events: none',
+        'transition: opacity 0.2s ease'
       ].join(';');
 
-      toast.innerHTML = `
-        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(72,14,30,0.4); padding-bottom: 3px;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span style="background: ${tagBg}; color: ${tagColor}; font-size: 8px; padding: 1px 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px #480e1e; font-weight: 900; letter-spacing: 0.5px;">${badgeTag}</span>
-            <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #fff; text-shadow: -1px -1px 0 #722c3f, 1px -1px 0 #722c3f, -1px 1px 0 #722c3f, 1px 1px 0 #722c3f;">${title}</span>
-          </div>
-          <span style="font-size: 8px; color: #f5cdb9; text-transform: uppercase; letter-spacing: 0.5px;">AUTO-SNIPER</span>
-        </div>
-        <div style="font-size: 10.5px; line-height: 1.35; color: #fff6ef; text-shadow: 0 1px 1px rgba(0,0,0,0.5);">
-          ${message}
-        </div>
-      `;
+      const dot = document.createElement('span');
+      dot.style.cssText = `flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: ${accent};`;
+      toast.appendChild(dot);
+
+      const label = document.createElement('span');
+      label.style.cssText = 'flex: 0 0 auto; font-weight: 800; white-space: nowrap;';
+      label.textContent = String(title || '');
+      toast.appendChild(label);
+
+      const text = document.createElement('span');
+      text.style.cssText = 'flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9d4f2;';
+      text.textContent = String(message || '');
+      toast.appendChild(text);
 
       container.appendChild(toast);
 
       setTimeout(() => {
         toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-6px)';
-        setTimeout(() => toast.remove(), 250);
-      }, 4500);
+        setTimeout(() => toast.remove(), 220);
+      }, 2800);
     } catch (e) {
       console.error('[Rotom Toast Error]', e);
     }
@@ -1093,7 +1094,7 @@
 
           showRotomHudToast(
             'DISPARO AGENDADO',
-            `${targetDisplayName}${sellerStr} agendado para compra logo após liberação (${waitSec}s)! (#${offerId})`,
+            `${targetDisplayName}${sellerStr} libera em ${waitSec}s (#${offerId})`,
             'scheduled'
           );
 

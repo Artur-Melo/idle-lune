@@ -131,6 +131,8 @@ public class HubBundleTest {
         assertTrue(shim.contains("addEventListener('message'"));
         assertTrue(shim.contains("receiveReply(ev ? ev.data : null)"));
         assertTrue(shim.contains("__ilHubShim"));
+        assertTrue(shim.contains("hub.notify = function"));
+        assertTrue(shim.contains("req('ui.notify'"));
         char last = 0;
         for (int i = shim.length() - 1; i >= 0; i--) {
             char c = shim.charAt(i);
@@ -165,6 +167,28 @@ public class HubBundleTest {
                 "data.rotom_sniper_enabled = res.rotom_sniper_enabled !== undefined ? Boolean(res.rotom_sniper_enabled) : true;"));
         assertTrue(cockpit.contains("Array.isArray(data.rotom_sniper_rules)"));
         assertTrue(cockpit.contains("window.__ilHub.saveTextFile(nome, texto)"));
+    }
+
+    @Test
+    public void hudDoSniperUsaAvisoNativoEFallbackCompacto() {
+        java.io.File injectedFile = new java.io.File("src/main/assets/hub/injected.js");
+        assertTrue("injected.js ausente", injectedFile.isFile());
+        String injected;
+        try {
+            injected = new String(java.nio.file.Files.readAllBytes(injectedFile.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        // Dentro do app o toast vai pela pilula nativa (uma linha, sem bloquear toques).
+        assertTrue(injected.contains("typeof window.__ilHub.notify === 'function'"));
+        assertTrue(injected.contains("window.__ilHub.notify(title, message, type);"));
+        // Fallback in-page compacto: rodape, uma linha com reticencias, ate 2 avisos.
+        assertTrue(injected.contains("bottom: 12px"));
+        assertTrue(injected.contains("text-overflow: ellipsis"));
+        assertTrue(injected.contains("while (container.children.length >= 2)"));
+        assertFalse(injected.contains("max-width: 330px"));
+        assertFalse(injected.contains("pointer-events: auto"));
     }
 
     private static int count(String haystack, String needle) {

@@ -28,6 +28,11 @@ public class HubProtocolTest {
         String savedContent;
         HubProtocol.Role runtimeRole;
         int runtimePane;
+        int notifyCount = 0;
+        int notifyPane = -1;
+        String notifyTitle;
+        String notifyMessage;
+        String notifyKind;
 
         @Override
         public Map<String, Object> runtimeMessage(HubProtocol.Role role, int pane, Map<String, Object> message) {
@@ -54,6 +59,15 @@ public class HubProtocolTest {
             savedName = filename;
             savedContent = content;
             return savePath;
+        }
+
+        @Override
+        public void notify(int pane, String title, String message, String kind) {
+            notifyCount++;
+            notifyPane = pane;
+            notifyTitle = title;
+            notifyMessage = message;
+            notifyKind = kind;
         }
     }
 
@@ -475,5 +489,58 @@ public class HubProtocolTest {
         Map<String, Object> utf = parseReply(call(store, HubProtocol.Role.PANE, 0,
                 "{\"id\":\"a\\u00e9\",\"op\":\"ping\"}", null));
         assertEquals("a\u00e9", utf.get("id"));
+    }
+
+    @Test
+    public void uiNotifySoDePaneComTextoHigienizado() {
+        HubStore store = HubStore.empty(null);
+        FakeHost host = new FakeHost();
+        HubProtocol.Outcome out = call(store, HubProtocol.Role.PANE, 2,
+                "{\"id\":\"n1\",\"op\":\"ui.notify\",\"title\":\"DISPARANDO\\n COMPRA\","
+                        + "\"message\":\"  Comprando 8x Bronze Boss Token   por 7 Gemas  \","
+                        + "\"kind\":\"scheduled\"}", host);
+        Map<String, Object> reply = parseReply(out);
+        assertEquals("n1", reply.get("id"));
+        assertEquals(Boolean.TRUE, reply.get("ok"));
+        assertEquals(Boolean.TRUE, resultOf(out).get("shown"));
+        assertEquals(1, host.notifyCount);
+        assertEquals(2, host.notifyPane);
+        assertEquals("DISPARANDO COMPRA", host.notifyTitle);
+        assertEquals("Comprando 8x Bronze Boss Token por 7 Gemas", host.notifyMessage);
+        assertEquals("warning", host.notifyKind);
+
+        // tipo desconhecido vira info; kind confirmado vira success
+        call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"X\",\"message\":\"Y\",\"kind\":\"qualquer\"}", host);
+        assertEquals("info", host.notifyKind);
+        call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"X\",\"message\":\"Y\",\"kind\":\"confirmed\"}", host);
+        assertEquals("success", host.notifyKind);
+
+        // truncamento e texto vazio
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 400; i++) big.append('a');
+        call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"" + big + "\",\"message\":\"" + big + "\"}", host);
+        assertEquals(HubProtocol.MAX_NOTIFY_TITLE, host.notifyTitle.length());
+        assertEquals(HubProtocol.MAX_NOTIFY_MESSAGE, host.notifyMessage.length());
+
+        int before = host.notifyCount;
+        assertEquals("bad_request", errorOf(call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"  \\n \",\"message\":\"\"}", host)));
+        assertEquals("bad_request", errorOf(call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"X\"}", host)));
+        assertEquals("bad_request", errorOf(call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":1,\"message\":\"Y\"}", host)));
+        assertEquals(before, host.notifyCount);
+
+        // ACL: Cockpit nao dispara aviso
+        assertEquals("forbidden", errorOf(call(store, HubProtocol.Role.COCKPIT, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"X\",\"message\":\"Y\"}", host)));
+        assertEquals(before, host.notifyCount);
+
+        // sem host nao explode
+        assertEquals(Boolean.TRUE, resultOf(call(store, HubProtocol.Role.PANE, 0,
+                "{\"op\":\"ui.notify\",\"title\":\"X\",\"message\":\"Y\"}", null)).get("shown"));
     }
 }

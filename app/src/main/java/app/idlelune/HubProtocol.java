@@ -47,6 +47,9 @@ final class HubProtocol {
         boolean tabsSendMessage(int tabId, Map<String, Object> message);
 
         String saveTextFile(String filename, String content);
+
+        /** Aviso compacto do Sniper/extensao para a tela ativa do app (pane = indice da tela). */
+        void notify(int pane, String title, String message, String kind);
     }
 
     private HubProtocol() {
@@ -103,6 +106,8 @@ final class HubProtocol {
                     return handleSaveTextFile(role, id, req, host);
                 case "cockpit.setPane":
                     return handleSetPane(role, id, req);
+                case "ui.notify":
+                    return handleUiNotify(role, bucket, id, req, host);
                 case "ping":
                     Map<String, Object> pong = new LinkedHashMap<>();
                     pong.put("role", role == Role.COCKPIT ? "cockpit" : "pane");
@@ -311,6 +316,64 @@ final class HubProtocol {
             name = name + ".json";
         }
         return name;
+    }
+
+    static final int MAX_NOTIFY_TITLE = 80;
+    static final int MAX_NOTIFY_MESSAGE = 240;
+
+    private static Outcome handleUiNotify(Role role, int bucket, Object id, Map<?, ?> req, Host host) {
+        if (role != Role.PANE) return error(id, "forbidden");
+        Object rawTitle = req.get("title");
+        Object rawMessage = req.get("message");
+        if (!(rawTitle instanceof String) || !(rawMessage instanceof String)) {
+            return error(id, "bad_request");
+        }
+        String title = sanitizeNotifyText((String) rawTitle, MAX_NOTIFY_TITLE);
+        String message = sanitizeNotifyText((String) rawMessage, MAX_NOTIFY_MESSAGE);
+        if (title.isEmpty() && message.isEmpty()) return error(id, "bad_request");
+        String kind = normalizeNotifyKind(req.get("kind"));
+        if (host != null) host.notify(bucket, title, message, kind);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("shown", Boolean.TRUE);
+        return ok(id, result);
+    }
+
+    /** Uma linha so, sem controles, com espacos colapsados e tamanho limitado. */
+    static String sanitizeNotifyText(String raw, int maxChars) {
+        if (raw == null) return "";
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), maxChars));
+        boolean pendingSpace = false;
+        for (int i = 0; i < raw.length() && sb.length() < maxChars; i++) {
+            char c = raw.charAt(i);
+            if (Character.isWhitespace(c) || Character.isISOControl(c)) {
+                if (sb.length() > 0) pendingSpace = true;
+                continue;
+            }
+            if (pendingSpace && sb.length() + 1 < maxChars) sb.append(' ');
+            pendingSpace = false;
+            sb.append(c);
+        }
+        return sb.toString().trim();
+    }
+
+    static String normalizeNotifyKind(Object raw) {
+        String k = raw instanceof String ? ((String) raw).trim().toLowerCase(java.util.Locale.ROOT) : "";
+        switch (k) {
+            case "success":
+            case "confirmed":
+                return "success";
+            case "shiny":
+                return "shiny";
+            case "warning":
+            case "slot_limit":
+            case "scheduled":
+                return "warning";
+            case "error":
+            case "rejected":
+                return "error";
+            default:
+                return "info";
+        }
     }
 
     private static Outcome handleSetPane(Role role, Object id, Map<?, ?> req) {
